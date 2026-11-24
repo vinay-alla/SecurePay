@@ -1,0 +1,97 @@
+package com.securepay.dto;
+
+import com.securepay.model.Account;
+import com.securepay.model.BankTransaction;
+import com.securepay.model.LedgerEntry;
+import com.securepay.model.RiskAssessment;
+import jakarta.validation.constraints.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+
+public final class TransactionDtos {
+
+    private TransactionDtos() {
+    }
+
+    public record TransferRequest(
+            @NotNull Long fromAccountId,
+            @NotBlank @Size(max = 20) String toAccountNumber,
+            @NotNull @DecimalMin(value = "0.01") @Digits(integer = 15, fraction = 2) BigDecimal amount,
+            BankTransaction.Category category,
+            @Size(max = 255) String description) {
+    }
+
+    public record VerifyOtpRequest(@NotBlank @Pattern(regexp = "\\d{6}", message = "Enter the 6-digit code") String otp) {
+    }
+
+    public record ReviewDecisionRequest(@NotNull Boolean approve, @Size(max = 255) String note) {
+    }
+
+    /**
+     * direction is relative to the viewer: DEBIT if money left one of their accounts, CREDIT if it arrived.
+     * It is null in admin views.
+     */
+    public record TransactionDto(Long id, String reference, String type, String category, String status,
+                                 BigDecimal amount, String direction, String fromAccountNumber, String fromName,
+                                 String toAccountNumber, String toName, String description, Integer riskScore,
+                                 String riskLevel, String failureReason, String initiatedBy, String reviewedBy,
+                                 Instant createdAt, Instant completedAt) {
+
+        public static TransactionDto of(BankTransaction t, Set<Long> viewerAccountIds) {
+            String direction = null;
+            if (viewerAccountIds != null) {
+                direction = t.getFromAccount() != null && viewerAccountIds.contains(t.getFromAccount().getId())
+                        ? "DEBIT" : "CREDIT";
+            }
+            return new TransactionDto(t.getId(), t.getReference(), t.getType().name(), t.getCategory().name(),
+                    t.getStatus().name(), t.getAmount(), direction,
+                    number(t.getFromAccount()), name(t.getFromAccount()),
+                    number(t.getToAccount()), name(t.getToAccount()),
+                    t.getDescription(), t.getRiskScore(), t.getRiskLevel() == null ? null : t.getRiskLevel().name(),
+                    t.getFailureReason(), t.getInitiatedBy().getEmail(), t.getReviewedBy(),
+                    t.getCreatedAt(), t.getCompletedAt());
+        }
+
+        private static String number(Account a) {
+            return a == null ? null : a.getAccountNumber();
+        }
+
+        private static String name(Account a) {
+            if (a == null) return null;
+            return a.getUser() == null ? "SecurePay Cash" : a.getUser().getFullName();
+        }
+    }
+
+    public record RiskDto(int ruleScore, Double mlProbability, String modelVersion, int finalScore,
+                          String level, String decision, List<String> reasons) {
+        public static RiskDto of(RiskAssessment r) {
+            List<String> reasons = r.getReasons() == null || r.getReasons().isBlank()
+                    ? List.of() : Arrays.asList(r.getReasons().split("\n"));
+            return new RiskDto(r.getRuleScore(), r.getMlProbability(), r.getModelVersion(), r.getFinalScore(),
+                    r.getRiskLevel().name(), r.getDecision().name(), reasons);
+        }
+    }
+
+    public record LedgerEntryDto(String accountNumber, String direction, BigDecimal amount, BigDecimal balanceAfter,
+                                 Instant createdAt) {
+        public static LedgerEntryDto of(LedgerEntry e) {
+            return new LedgerEntryDto(e.getAccount().getAccountNumber(), e.getDirection().name(), e.getAmount(),
+                    e.getBalanceAfter(), e.getCreatedAt());
+        }
+    }
+
+    /**
+     * Response to any money movement request.
+     * demoOtp is only filled in demo mode, standing in for an SMS that a real bank would send.
+     */
+    public record TransactionResult(TransactionDto transaction, RiskDto risk, String message, String demoOtp,
+                                    boolean replayed) {
+    }
+
+    public record TransactionDetail(TransactionDto transaction, RiskDto risk, List<LedgerEntryDto> ledger) {
+    }
+}

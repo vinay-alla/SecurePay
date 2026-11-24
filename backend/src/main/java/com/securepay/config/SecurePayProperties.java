@@ -1,0 +1,35 @@
+package com.securepay.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.time.ZoneId;
+import java.util.List;
+
+/** Typed view of the "securepay.*" settings in application.yml. */
+@ConfigurationProperties(prefix = "securepay")
+public record SecurePayProperties(
+        String timezone,
+        boolean demoMode,
+        List<String> corsOrigins,
+        Jwt jwt,
+        Security security,
+        Seed seed,
+        Ml ml) {
+
+    public record Jwt(String secret, long expirationMinutes) {
+    }
+
+    public record Security(int maxFailedLogins, int lockoutMinutes, int loginRequestsPerMinute) {
+    }
+
+    public record Seed(boolean enabled, String adminEmail, String adminPassword,
+                       String demoEmail, String demoPassword) {
+    }
+
+    public record Ml(boolean enabled, String url, int timeoutMs) {
+    }
+
+    public ZoneId zone() {
+        return ZoneId.of(timezone);
+    }
+}

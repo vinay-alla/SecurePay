@@ -1,0 +1,51 @@
+# Database design
+
+Schema source of truth: [`backend/src/main/resources/db/migration/V1__init.sql`](../backend/src/main/resources/db/migration/V1__init.sql)
+(Flyway). Hibernate never alters tables (`ddl-auto: none`).
+
+## Tables
+
+| Table | Purpose | Key columns / constraints |
+|---|---|---|
+| `users` | Customers and admins | `email` UNIQUE, `password_hash` (BCrypt), `role`, `failed_login_attempts`, `locked_until`, `password_changed_at` |
+| `accounts` | Bank accounts | `account_number` UNIQUE, `balance`, `held_balance` (≥ 0), `status`, `system_account`, `version` |
+| `transactions` | Every money movement attempt | `reference` UNIQUE, `amount` > 0, `type`, `category`, `status`, `risk_score`, `risk_level`, `otp_hash` |
+| `ledger_entries` | Double-entry postings | `direction` DEBIT/CREDIT, `amount` > 0, `balance_after` |
+| `risk_assessments` | Explainable score per transaction | `transaction_id` UNIQUE, `rule_score`, `ml_probability`, `final_score`, `decision`, `reasons` |
+| `fraud_rules` | Admin-tunable rules | `code` UNIQUE, `kind` SCORING/LIMIT/THRESHOLD, `points`, `threshold`, `enabled` |
+| `beneficiaries` | Saved recipients | UNIQUE (`user_id`, `account_number`) |
+| `alerts` | In-app notifications | `severity`, `is_read`, optional `transaction_id` |
+| `audit_logs` | Append-only security/money trail | trigger blocks UPDATE/DELETE on PostgreSQL |
+| `idempotency_keys` | Duplicate-request protection | UNIQUE (`user_id`, `idem_key`) → `transaction_id` |
+| `login_history` | Sign-in attempts | `success`, `ip_address`, `user_agent`, `device_id` |
+| `trusted_devices` | Device recognition | UNIQUE (`user_id`, `device_id`), `trusted` |
+
+Roles are stored as a column on `users` (CUSTOMER/ADMIN) rather than separate `roles`/`user_roles` tables,
+because each user has exactly one role in this system. Split it out if users ever need several roles.
+
+## Relationships
+
+```
+users 1─* accounts 1─* ledger_entries *─1 transactions 1─1 risk_assessments
+users 1─* transactions (initiated_by)      transactions *─1 accounts (from / to)
+users 1─* beneficiaries, alerts, login_history, trusted_devices, idempotency_keys
+```
+
+## Indexes
+
+- `transactions (from_account_id, created_at)`, `(to_account_id, created_at)`: history and daily-limit sums
+- `transactions (initiated_by, created_at)`: velocity windows and behaviour baseline
+- `transactions (status)`: review queue
+- `ledger_entries (account_id)`, `(transaction_id)`: reconciliation and detail views
+- `alerts (user_id, created_at)`, `login_history (user_id, created_at)`, `audit_logs (created_at)`
+
+## Invariants (checked by `GET /api/admin/reconciliation`)
+
+1. `SUM(debits) = SUM(credits)` across `ledger_entries`.
+2. For each account, `balance = SUM(credits) − SUM(debits)` of its entries.
+3. `SUM(accounts.balance) = 0` (the system cash account mirrors all virtual money issued).
+4. For customer accounts, `held_balance ≤ balance`.
+
+## Money
+
+`NUMERIC(19,2)` in SQL, `java.math.BigDecimal` in Java, never `float`/`double`.

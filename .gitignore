@@ -1,0 +1,28 @@
+# Secrets
+.env
+*.local
+
+# Java / Maven
+backend/target/
+*.class
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Python
+ml-service/.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Generated ML artefacts (re-create with training/generate_data.py and training/train.py)
+ml-service/datasets/*.csv
+ml-service/models/*.joblib
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

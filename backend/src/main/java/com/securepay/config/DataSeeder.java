@@ -1,0 +1,122 @@
+package com.securepay.config;
+
+import com.securepay.ledger.LedgerService;
+import com.securepay.model.*;
+import com.securepay.model.BankTransaction.Category;
+import com.securepay.model.BankTransaction.Type;
+import com.securepay.repository.AccountRepository;
+import com.securepay.repository.BankTransactionRepository;
+import com.securepay.repository.TrustedDeviceRepository;
+import com.securepay.repository.UserRepository;
+import com.securepay.service.AccountService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Creates the system cash account (always) and, when securepay.seed.enabled=true, an admin user and two demo
+ * customers with a few weeks of normal spending history so the behavioural checks have a baseline.
+ * Demo credentials come from configuration (see application.yml / .env.example).
+ */
+@Component
+public class DataSeeder implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
+    public static final String SYSTEM_ACCOUNT_NUMBER = "SP0000000000";
+
+    private final UserRepository users;
+    private final AccountRepository accounts;
+    private final BankTransactionRepository txns;
+    private final TrustedDeviceRepository devices;
+    private final AccountService accountService;
+    private final LedgerService ledger;
+    private final PasswordEncoder encoder;
+    private final SecurePayProperties props;
+    private final Clock clock;
+
+    public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
+                      TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
+                      PasswordEncoder encoder, SecurePayProperties props, Clock clock) {
+        this.users = users;
+        this.accounts = accounts;
+        this.txns = txns;
+        this.devices = devices;
+        this.accountService = accountService;
+        this.ledger = ledger;
+        this.encoder = encoder;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        Instant now = clock.instant();
+        Account cash = accounts.findFirstBySystemAccountTrue().orElseGet(() ->
+                accounts.save(new Account(SYSTEM_ACCOUNT_NUMBER, null, Account.Type.SYSTEM, true, now)));
+
+        var seed = props.seed();
+        if (!seed.enabled() || users.existsByEmailIgnoreCase(seed.adminEmail())) {
+            return;
+        }
+        users.save(new User("SecurePay Admin", seed.adminEmail().toLowerCase(), encoder.encode(seed.adminPassword()),
+                User.Role.ADMIN, now));
+
+        User demo = users.save(new User("Demo Customer", seed.demoEmail().toLowerCase(),
+                encoder.encode(seed.demoPassword()), User.Role.CUSTOMER, now.minus(Duration.ofDays(120))));
+        User ravi = users.save(new User("Ravi Kumar", "ravi@securepay.local",
+                encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now.minus(Duration.ofDays(200))));
+        User meera = users.save(new User("Meera Shop", "meera@securepay.local",
+                encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now.minus(Duration.ofDays(300))));
+
+        Account demoSavings = accountService.open(demo, Account.Type.SAVINGS);
+        Account demoCurrent = accountService.open(demo, Account.Type.CURRENT);
+        Account raviAcc = accountService.open(ravi, Account.Type.SAVINGS);
+        Account meeraAcc = accountService.open(meera, Account.Type.CURRENT);
+
+        // Opening balances.
+        move(demo, cash, demoSavings, "60000.00", Type.DEPOSIT, Category.SALARY, "Salary", 40);
+        move(demo, cash, demoCurrent, "15000.00", Type.DEPOSIT, Category.OTHER, "Opening deposit", 40);
+        move(ravi, cash, raviAcc, "25000.00", Type.DEPOSIT, Category.SALARY, "Salary", 60);
+        move(meera, cash, meeraAcc, "40000.00", Type.DEPOSIT, Category.OTHER, "Opening deposit", 90);
+
+        // Four weeks of ordinary spending (roughly Rs 500 - 3,000) so "normal" is well defined.
+        String[][] history = {
+                {"1200.00", "FOOD", "Groceries"}, {"2500.00", "UTILITIES", "Electricity bill"},
+                {"800.00", "TRANSPORT", "Metro card"}, {"1500.00", "SHOPPING", "Clothes"},
+                {"650.00", "ENTERTAINMENT", "Movie"}, {"3000.00", "EDUCATION", "Course fee"},
+                {"900.00", "FOOD", "Restaurant"}, {"1800.00", "HEALTHCARE", "Pharmacy"},
+                {"2200.00", "SHOPPING", "Electronics accessory"}, {"700.00", "TRANSPORT", "Cab rides"},
+                {"1100.00", "FOOD", "Groceries"}, {"2000.00", "TRANSFER", "Split rent share"}};
+        for (int i = 0; i < history.length; i++) {
+            Account to = i % 3 == 0 ? raviAcc : meeraAcc;
+            move(demo, demoSavings, to, history[i][0], Type.TRANSFER, Category.valueOf(history[i][1]), history[i][2],
+                    30 - i * 2);
+        }
+        devices.save(new TrustedDevice(demo.getId(), "seed-device", "Seeded device", true, now));
+        log.info("Seeded demo data: admin {} and customer {} (passwords from configuration)",
+                seed.adminEmail(), seed.demoEmail());
+    }
+
+    private void move(User initiator, Account from, Account to, String amount, Type type, Category category,
+                      String description, int daysAgo) {
+        Instant at = clock.instant().minus(Duration.ofDays(daysAgo)).minus(Duration.ofHours(6));
+        BankTransaction t = new BankTransaction("SEED" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(),
+                initiator, from, to, new BigDecimal(amount), type, category, description, "seed-device", at);
+        t.setRiskScore(0);
+        t.setRiskLevel(RiskLevel.LOW);
+        txns.save(t);
+        ledger.post(t, from, to, at);
+        t.complete(at);
+    }
+}

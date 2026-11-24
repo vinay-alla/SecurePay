@@ -1,0 +1,151 @@
+package com.securepay.model;
+
+import jakarta.persistence.*;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+@Entity
+@Table(name = "transactions")
+public class BankTransaction {
+
+    public enum Type { TRANSFER, DEPOSIT, WITHDRAWAL }
+
+    public enum Category {
+        TRANSFER, FOOD, SHOPPING, EDUCATION, TRANSPORT, ENTERTAINMENT, HEALTHCARE, UTILITIES, RENT, SALARY, OTHER
+    }
+
+    public enum Status {
+        /** Money moved. */
+        COMPLETED,
+        /** Waiting for the customer to enter an OTP. Funds are held. */
+        PENDING_VERIFICATION,
+        /** Waiting for a fraud analyst. Funds are held. */
+        HELD,
+        /** Blocked by the risk engine or rejected by a reviewer. */
+        DECLINED,
+        /** Failed a mandatory check (insufficient funds, frozen account, limit). */
+        FAILED
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true)
+    private String reference;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "initiated_by")
+    private User initiatedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "from_account_id")
+    private Account fromAccount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "to_account_id")
+    private Account toAccount;
+
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Type type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Category category;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status;
+
+    private Integer riskScore;
+
+    @Enumerated(EnumType.STRING)
+    private RiskLevel riskLevel;
+
+    private String description;
+    private String deviceId;
+    private String failureReason;
+    private String otpHash;
+    private Instant otpExpiresAt;
+    private int otpAttempts;
+    private String reviewedBy;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    private Instant completedAt;
+
+    protected BankTransaction() {
+    }
+
+    public BankTransaction(String reference, User initiatedBy, Account fromAccount, Account toAccount,
+                           BigDecimal amount, Type type, Category category, String description,
+                           String deviceId, Instant createdAt) {
+        this.reference = reference;
+        this.initiatedBy = initiatedBy;
+        this.fromAccount = fromAccount;
+        this.toAccount = toAccount;
+        this.amount = amount;
+        this.type = type;
+        this.category = category;
+        this.description = description;
+        this.deviceId = deviceId;
+        this.createdAt = createdAt;
+        this.status = Status.FAILED; // overwritten once processing finishes
+    }
+
+    public void complete(Instant now) {
+        this.status = Status.COMPLETED;
+        this.completedAt = now;
+        clearOtp();
+    }
+
+    public void fail(String reason) {
+        this.status = Status.FAILED;
+        this.failureReason = reason;
+    }
+
+    public void decline(String reason) {
+        this.status = Status.DECLINED;
+        this.failureReason = reason;
+        clearOtp();
+    }
+
+    public void clearOtp() {
+        this.otpHash = null;
+        this.otpExpiresAt = null;
+    }
+
+    public Long getId() { return id; }
+    public String getReference() { return reference; }
+    public User getInitiatedBy() { return initiatedBy; }
+    public Account getFromAccount() { return fromAccount; }
+    public Account getToAccount() { return toAccount; }
+    public BigDecimal getAmount() { return amount; }
+    public Type getType() { return type; }
+    public Category getCategory() { return category; }
+    public Status getStatus() { return status; }
+    public void setStatus(Status status) { this.status = status; }
+    public Integer getRiskScore() { return riskScore; }
+    public void setRiskScore(Integer riskScore) { this.riskScore = riskScore; }
+    public RiskLevel getRiskLevel() { return riskLevel; }
+    public void setRiskLevel(RiskLevel riskLevel) { this.riskLevel = riskLevel; }
+    public String getDescription() { return description; }
+    public String getDeviceId() { return deviceId; }
+    public String getFailureReason() { return failureReason; }
+    public String getOtpHash() { return otpHash; }
+    public void setOtpHash(String otpHash) { this.otpHash = otpHash; }
+    public Instant getOtpExpiresAt() { return otpExpiresAt; }
+    public void setOtpExpiresAt(Instant otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; }
+    public int getOtpAttempts() { return otpAttempts; }
+    public void setOtpAttempts(int otpAttempts) { this.otpAttempts = otpAttempts; }
+    public String getReviewedBy() { return reviewedBy; }
+    public void setReviewedBy(String reviewedBy) { this.reviewedBy = reviewedBy; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getCompletedAt() { return completedAt; }
+}
