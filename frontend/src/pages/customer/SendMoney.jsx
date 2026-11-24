@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import OtpForm from '../../components/OtpForm.jsx';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, Notice, PageHeader, Select, StatusBadge } from '../../components/ui.jsx';
@@ -10,7 +10,15 @@ const tones = { COMPLETED: 'success', PENDING_VERIFICATION: 'warning', HELD: 'wa
 export default function SendMoney() {
   const [accounts, setAccounts] = useState(null);
   const [beneficiaries, setBeneficiaries] = useState([]);
-  const [form, setForm] = useState({ fromAccountId: '', toAccountNumber: '', amount: '', category: 'TRANSFER', description: '' });
+  const [params] = useSearchParams();
+  // Pre-filled when arriving from a scanned QR code (/app/send?to=SP...&amount=...&note=...).
+  const [form, setForm] = useState({
+    fromAccountId: '',
+    toAccountNumber: (params.get('to') || '').toUpperCase().slice(0, 20),
+    amount: /^\d+(\.\d{1,2})?$/.test(params.get('amount') || '') ? params.get('amount') : '',
+    category: 'TRANSFER',
+    description: (params.get('note') || '').slice(0, 255),
+  });
   // The idempotency key belongs to this one payment attempt. If the network fails and the user presses
   // Send again, the same key is reused, so the server can never execute the payment twice.
   const [idemKey, setIdemKey] = useState(newIdempotencyKey);
@@ -101,7 +109,13 @@ export default function SendMoney() {
 
   return (
     <>
-      <PageHeader title="Send money" subtitle="Every payment is risk-scored before money moves." />
+      <PageHeader icon="send" title="Send money" subtitle="Every payment is risk-scored before money moves."
+                  action={
+                    <div className="flex gap-2">
+                      <Link to="/app/qr" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Scan QR</Link>
+                      <Link to="/app/schedules" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Schedule instead</Link>
+                    </div>
+                  } />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <ErrorBanner error={error} />

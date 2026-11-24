@@ -23,7 +23,7 @@ export default function RiskPanel({ risk }) {
       <div className="relative mt-2 h-2 rounded-full bg-slate-100">
         <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${risk.finalScore}%`, background: color }} />
         {[30, 60, 80].map((t) => (
-          <div key={t} className="absolute inset-y-0 w-px bg-white" style={{ left: `${t}%` }} />
+          <div key={t} className="absolute inset-y-0 w-px bg-surface" style={{ left: `${t}%` }} />
         ))}
       </div>
       <div className="mt-1 flex justify-between text-[10px] uppercase tracking-wide text-slate-400">

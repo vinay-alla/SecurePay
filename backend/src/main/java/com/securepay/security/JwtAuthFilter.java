@@ -35,8 +35,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
-            jwtService.parseUserId(header.substring(7))
-                    .flatMap(users::findById)
+            jwtService.parse(header.substring(7))
+                    .flatMap(claims -> users.findById(claims.userId())
+                            // a token from before "sign out everywhere" or a password change is rejected
+                            .filter(u -> u.getTokenVersion() == claims.tokenVersion()))
                     .filter(u -> u.getStatus() == User.Status.ACTIVE)
                     .ifPresent(u -> {
                         AuthUser principal = new AuthUser(u.getId(), u.getEmail(), u.getRole().name());

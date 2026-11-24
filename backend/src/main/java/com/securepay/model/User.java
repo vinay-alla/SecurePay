@@ -37,6 +37,15 @@ public class User {
     private Instant lockedUntil;
     private Instant passwordChangedAt;
 
+    /** Bumped on logout-everywhere and password change/reset; tokens carrying an older value are rejected. */
+    private int tokenVersion;
+    private boolean twoFactorEnabled;
+    private boolean emailVerified;
+    private String phone;
+
+    @Column(nullable = false)
+    private String preferredLanguage = "en";
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -70,4 +79,15 @@ public class User {
     public Instant getPasswordChangedAt() { return passwordChangedAt; }
     public void setPasswordChangedAt(Instant passwordChangedAt) { this.passwordChangedAt = passwordChangedAt; }
     public Instant getCreatedAt() { return createdAt; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+    public int getTokenVersion() { return tokenVersion; }
+    public void revokeTokens() { this.tokenVersion++; }
+    public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
+    public void setTwoFactorEnabled(boolean twoFactorEnabled) { this.twoFactorEnabled = twoFactorEnabled; }
+    public boolean isEmailVerified() { return emailVerified; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+    public String getPreferredLanguage() { return preferredLanguage; }
+    public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
 }

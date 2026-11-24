@@ -82,6 +82,35 @@ check fails (status FAILED); 400 validation; 404 not found or not yours.
 | GET | `/admin/audit-logs?action=LOGIN_FAILED` | Paged |
 | GET | `/admin/reconciliation` | Ledger integrity check |
 
+## Version 2 endpoints
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/auth/login/verify` | `{challenge, code}`: second step when 2FA is on (login returns `twoFactorRequired`) |
+| POST | `/auth/forgot-password`, `/auth/reset-password` | Same answer for unknown emails; reset revokes all sessions |
+| POST | `/auth/verify-email/resend`, `/auth/verify-email` | Email verification with a one-time code |
+| PATCH | `/auth/profile` | `{fullName?, phone?, preferredLanguage?, twoFactorEnabled?}` |
+| POST | `/auth/logout-all` | Revokes every token (token version bump) |
+| GET / PUT | `/accounts/{id}/limits` | Customer limits; cannot exceed bank limits |
+| GET | `/payments/merchants` | Verified billers (`UTILITIES`) and merchants |
+| POST | `/payments/bill` | `{fromAccountId, billerAccountNumber, consumerNumber, amount}` + Idempotency-Key |
+| POST | `/payments/merchant` | `{merchantAccountNumber, amount, cardId? or fromAccountId?, description?}` + Idempotency-Key |
+| GET / POST / PATCH | `/cards`, `/cards/{id}` | Virtual cards: status, online/international switches, limit |
+| GET / POST / PATCH | `/schedules`, `/schedules/{id}?status=` | Scheduled/recurring transfers (ONCE, DAILY, WEEKLY, MONTHLY) |
+| POST | `/transactions/{id}/resend-otp` | New 5-minute code for a pending transaction |
+| GET / PUT / DELETE | `/budgets` | Monthly category budgets with spend so far |
+| GET / POST / DELETE | `/goals`, `/goals/{id}/contributions` | Savings goals |
+| GET | `/analytics/monthly`, `/analytics/health` | 6-month flows and the financial health score |
+| GET | `/support/faq` (public), POST `/support/assistant` | FAQ and rule-based assistant |
+| GET / POST | `/support/tickets`, `/support/tickets/{id}/messages`, `/support/disputes` | Tickets; DISPUTE / UNAUTHORIZED_TRANSACTION open a fraud case |
+| GET / POST | `/admin/cases`, `/admin/cases/{id}`, `/assign`, `/notes`, `/resolve`, `/close`, `/admin/cases/stats` | Fraud case management |
+| GET / POST | `/admin/tickets`, `/admin/tickets/{id}/reply` | Support desk |
+| POST | `/admin/transactions/{id}/reverse` | `{reason}`: refund via a REVERSAL transaction |
+| GET | `/admin/reports/transactions?from&to` | CSV report |
+| GET | `/admin/network?accountNumber&depth&days` | Fraud network graph and findings |
+| GET | `/admin/ml`, `/admin/health`, `/admin/analysts` | ML monitoring, system health, analyst list |
+| POST | `/admin/simulations/{scenario}` | NORMAL_SPENDING, LARGE_NEW_RECIPIENT, VELOCITY_BURST, ACCOUNT_TAKEOVER, ROUND_TRIPPING |
+
 ## ML service (Python, port 8000)
 
 | Method | Path | Notes |

@@ -32,7 +32,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(h -> h.frameOptions(f -> f.sameOrigin())) // lets the dev H2 console render
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, AuthRateLimitFilter.PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/support/faq").permitAll()
                         .requestMatchers("/actuator/health", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/h2-console/**", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

@@ -20,6 +20,11 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
+    /** Unauthenticated endpoints that attackers could hammer; all are rate limited per IP. */
+    public static final java.util.Set<String> PUBLIC_AUTH_PATHS = java.util.Set.of(
+            "/api/auth/register", "/api/auth/login", "/api/auth/login/verify",
+            "/api/auth/forgot-password", "/api/auth/reset-password");
+
     private record Window(long minute, int count) {
     }
 
@@ -35,8 +40,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return !"POST".equals(request.getMethod())
-                || !(path.equals("/api/auth/login") || path.equals("/api/auth/register"));
+        return !"POST".equals(request.getMethod()) || !PUBLIC_AUTH_PATHS.contains(path);
     }
 
     @Override

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Empty, ErrorBanner, Field, Input, Loading, PageHeader } from '../../components/ui.jsx';
 import { api, dateTime } from '../../services/api.js';
+import { useFeedback } from '../../context/Feedback.jsx';
 
 export default function Beneficiaries() {
   const [list, setList] = useState(null);
   const [form, setForm] = useState({ accountNumber: '', nickname: '' });
   const [error, setError] = useState(null);
+  const { confirm, toast } = useFeedback();
 
   const load = useCallback(() => api('/beneficiaries').then(setList).catch(setError), []);
   useEffect(() => { load(); }, [load]);
@@ -15,6 +17,7 @@ export default function Beneficiaries() {
     setError(null);
     try {
       await api('/beneficiaries', { method: 'POST', body: form });
+      toast(`${form.nickname} added`);
       setForm({ accountNumber: '', nickname: '' });
       load();
     } catch (err) {
@@ -23,14 +26,20 @@ export default function Beneficiaries() {
   };
 
   const remove = async (b) => {
-    if (!window.confirm(`Remove ${b.nickname}?`)) return;
-    await api(`/beneficiaries/${b.id}`, { method: 'DELETE' }).catch(setError);
+    const ok = await confirm({ title: `Remove ${b.nickname}?`, message: 'You can add them again later.', confirmLabel: 'Remove', danger: true });
+    if (!ok) return;
+    try {
+      await api(`/beneficiaries/${b.id}`, { method: 'DELETE' });
+      toast(`${b.nickname} removed`);
+    } catch (err) {
+      setError(err);
+    }
     load();
   };
 
   return (
     <>
-      <PageHeader title="Beneficiaries" subtitle="People you pay often. Large first payments to someone new are checked more carefully." />
+      <PageHeader icon="users" title="Beneficiaries" subtitle="People you pay often. Large first payments to someone new are checked more carefully." />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Add beneficiary">
           <ErrorBanner error={error} />

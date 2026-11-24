@@ -92,11 +92,55 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     @Query("""
             select coalesce(sum(t.amount), 0) from BankTransaction t
             where t.fromAccount.id = :accountId and t.createdAt >= :since and t.status in :statuses
-              and t.type <> com.securepay.model.BankTransaction.Type.DEPOSIT
+              and t.type not in (com.securepay.model.BankTransaction.Type.DEPOSIT, com.securepay.model.BankTransaction.Type.REVERSAL)
             """)
     BigDecimal sumOutgoingSince(@Param("accountId") Long accountId,
                                 @Param("since") Instant since,
                                 @Param("statuses") Collection<BankTransaction.Status> statuses);
+
+    /** Direct return flow: the recipient paid one of the sender's accounts recently. */
+    @Query("""
+            select count(t) from BankTransaction t
+            where t.fromAccount.id = :recipientId and t.toAccount.id in :senderAccountIds
+              and t.status = com.securepay.model.BankTransaction.Status.COMPLETED and t.createdAt >= :since
+            """)
+    long countDirectReturnFlow(@Param("recipientId") Long recipientId,
+                               @Param("senderAccountIds") Collection<Long> senderAccountIds,
+                               @Param("since") Instant since);
+
+    /** Two-hop return flow: recipient -> some account -> one of the sender's accounts. */
+    @Query("""
+            select count(t2) from BankTransaction t1, BankTransaction t2
+            where t1.fromAccount.id = :recipientId and t2.fromAccount.id = t1.toAccount.id
+              and t2.toAccount.id in :senderAccountIds
+              and t1.status = com.securepay.model.BankTransaction.Status.COMPLETED
+              and t2.status = com.securepay.model.BankTransaction.Status.COMPLETED
+              and t1.createdAt >= :since and t2.createdAt >= :since
+            """)
+    long countTwoHopReturnFlow(@Param("recipientId") Long recipientId,
+                               @Param("senderAccountIds") Collection<Long> senderAccountIds,
+                               @Param("since") Instant since);
+
+    /** Completed customer-to-customer movements touching any of the given accounts (fraud network graph). */
+    @Query("""
+            select t from BankTransaction t
+            where (t.fromAccount.id in :accountIds or t.toAccount.id in :accountIds)
+              and t.createdAt >= :since
+              and t.type not in (com.securepay.model.BankTransaction.Type.DEPOSIT, com.securepay.model.BankTransaction.Type.WITHDRAWAL)
+            """)
+    List<BankTransaction> findMovementsTouching(@Param("accountIds") Collection<Long> accountIds,
+                                                @Param("since") Instant since);
+
+    @Query("select t from BankTransaction t where t.createdAt >= :start and t.createdAt < :end order by t.createdAt asc, t.id asc")
+    List<BankTransaction> findAllBetween(@Param("start") Instant start, @Param("end") Instant end);
+
+    List<BankTransaction> findByReversalOf(Long originalId);
+
+    @Query("""
+            select t.id from BankTransaction t
+            where t.status = com.securepay.model.BankTransaction.Status.PENDING_VERIFICATION and t.otpExpiresAt < :now
+            """)
+    List<Long> findExpiredPendingIds(@Param("now") Instant now);
 
     long countByStatus(BankTransaction.Status status);
 

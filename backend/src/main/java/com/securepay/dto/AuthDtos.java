@@ -34,13 +34,52 @@ public final class AuthDtos {
             @NotBlank @Pattern(regexp = STRONG_PASSWORD, message = STRONG_PASSWORD_MESSAGE) String newPassword) {
     }
 
-    public record UserDto(Long id, String fullName, String email, String role, Instant createdAt) {
+    public record UserDto(Long id, String fullName, String email, String role, String phone, String preferredLanguage,
+                          boolean emailVerified, boolean twoFactorEnabled, Instant createdAt) {
         public static UserDto of(User u) {
-            return new UserDto(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.getCreatedAt());
+            return new UserDto(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.getPhone(),
+                    u.getPreferredLanguage(), u.isEmailVerified(), u.isTwoFactorEnabled(), u.getCreatedAt());
         }
     }
 
-    public record AuthResponse(String token, long expiresInSeconds, UserDto user, boolean newDevice) {
+    /**
+     * Either a session (token + user) or, when 2FA is on, a challenge to complete with POST /auth/login/verify.
+     * demoCode carries the simulated email/SMS code, and is only filled in demo mode.
+     */
+    public record AuthResponse(String token, long expiresInSeconds, UserDto user, boolean newDevice,
+                               boolean twoFactorRequired, String challenge, String demoCode) {
+        public static AuthResponse session(String token, long expires, UserDto user, boolean newDevice,
+                                           String challenge, String demoCode) {
+            return new AuthResponse(token, expires, user, newDevice, false, challenge, demoCode);
+        }
+
+        public static AuthResponse twoFactor(String challenge, String demoCode) {
+            return new AuthResponse(null, 0, null, false, true, challenge, demoCode);
+        }
+    }
+
+    public record VerifyCodeRequest(@NotBlank @Size(max = 64) String challenge,
+                                    @NotBlank @Pattern(regexp = "\\d{6}", message = "Enter the 6-digit code") String code) {
+    }
+
+    public record ForgotPasswordRequest(@NotBlank @Email String email) {
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank @Size(max = 64) String challenge,
+            @NotBlank @Pattern(regexp = "\\d{6}", message = "Enter the 6-digit code") String code,
+            @NotBlank @Pattern(regexp = STRONG_PASSWORD, message = STRONG_PASSWORD_MESSAGE) String newPassword) {
+    }
+
+    /** A challenge to complete with a code, plus the simulated code in demo mode. */
+    public record ChallengeResponse(String challenge, String demoCode, String message) {
+    }
+
+    public record UpdateProfileRequest(
+            @Size(min = 1, max = 120) String fullName,
+            @Pattern(regexp = "^$|^\\+?[0-9 ]{7,20}$", message = "Enter a valid phone number") String phone,
+            @Pattern(regexp = "en|te|hi", message = "Language must be en, te or hi") String preferredLanguage,
+            Boolean twoFactorEnabled) {
     }
 
     public record LoginHistoryDto(Instant at, boolean success, String ipAddress, String userAgent, String deviceId) {

@@ -36,6 +36,33 @@ public class MlClient {
     public record PredictResponse(double fraud_probability, String model_version) {
     }
 
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /** "UP", "NO_MODEL", "DOWN" or "DISABLED". */
+    public String health() {
+        if (!enabled) return "DISABLED";
+        try {
+            Map<?, ?> body = client.get().uri("/health").retrieve().body(Map.class);
+            return body != null && Boolean.TRUE.equals(body.get("model_loaded")) ? "UP" : "NO_MODEL";
+        } catch (Exception e) {
+            return "DOWN";
+        }
+    }
+
+    /** Version and evaluation metrics of the loaded model, if the service is reachable. */
+    public Optional<Map<String, Object>> modelInfo() {
+        if (!enabled) return Optional.empty();
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = client.get().uri("/model").retrieve().body(Map.class);
+            return Optional.ofNullable(body);
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
     public Optional<MlPrediction> predict(Map<String, Object> features) {
         if (!enabled) return Optional.empty();
         try {

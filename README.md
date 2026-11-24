@@ -15,22 +15,42 @@ decides whether to approve, ask for an OTP, hold for an analyst, or decline.
 | Frontend | React 18, Vite, Tailwind CSS 4, Recharts | [`frontend/`](frontend) |
 | ML service | Python, scikit-learn, FastAPI | [`ml-service/`](ml-service) |
 
-## What is implemented (MVP)
+## What is implemented
 
-**Customer portal** — registration with password-strength rules, JWT sign-in, account lockout after 5 failed
-logins, new-device alerts, savings/current accounts, virtual deposits and withdrawals, transfers with
-categories, beneficiaries, OTP verification for medium-risk payments, transaction history and detail with
-the risk explanation and ledger entries, CSV statements, notifications, emergency account freeze, trusted
-device management, login history, 30-day spending analytics.
+**Security and sign-in** — registration with password-strength rules, email verification, optional two-step
+sign-in with one-time codes, forgot/reset password, lockout after 5 failed logins, per-IP rate limiting,
+"sign out everywhere" (token revocation; password changes revoke every other session), trusted-device
+management, new-device alerts, login history.
 
-**Admin / fraud analyst portal** — live stats and alert feed, risk distribution, review queue for held
-payments (approve/reject with notes), transaction monitoring with filters, customer list with
-freeze/unfreeze, editable fraud rules and thresholds, append-only audit log, one-click ledger reconciliation.
+**Banking** — savings/current accounts, virtual deposits and withdrawals, person-to-person transfers,
+bill payments to registered billers, merchant payments, QR pay (scan with the camera or paste a link, and a
+personal "receive" QR), virtual debit cards (freeze, online/international switches, per-card limits),
+scheduled and recurring transfers run by a background job, customer-set per-transaction/daily/monthly limits,
+CSV statements, emergency account freeze.
+
+**Fraud prevention** — 0–100 explainable risk score from 12 configurable rules (including circular fund flow
+and new-card checks), behavioural baseline and the ML model; OTP for medium risk (with resend), analyst hold
+for high, decline for critical; funds reserved while a decision is pending and released automatically if an
+OTP expires; notifications with simulated email/SMS channels.
+
+**Planning and help** — 30-day and 6-month analytics, a financial health score with advice, monthly
+category budgets with 80%/100% alerts, savings goals, an FAQ + rule-based assistant that can also look up
+your balances and latest flagged payment, support tickets, and transaction disputes that open fraud cases.
+
+**Fraud operations (admin)** — live overview with system health (database, ML service, scheduler), review
+queue, fraud case management (priority queue, assignment, investigation notes, resolution, optional
+freezing, analyst-feedback precision), support desk, transaction monitoring with reversals, fraud network
+graph (BFS over money flows with round-tripping/fan-in findings), ML monitoring (model comparison and
+confusion matrices), a fraud simulation lab with five scripted attack scenarios, editable rules, audit log,
+CSV reports and one-click ledger reconciliation.
+
+**Experience** — responsive layout with a mobile drawer, dark mode, English/Telugu/Hindi navigation,
+toasts and accessible dialogs instead of browser pop-ups, skeleton loading, keyboard focus styles.
 
 **Engineering** — double-entry ledger, `BigDecimal` money, pessimistic row locks taken in a fixed order (no
-deadlocks), idempotency keys on every money movement, ACID transactions, mandatory checks that ML can never
-override, ML fault tolerance (falls back to rules if the ML service is down), rate-limited auth endpoints,
-Flyway migrations, OpenAPI docs, JUnit integration tests, Docker Compose, GitHub Actions CI.
+deadlocks), idempotency keys on every money movement (including scheduler runs), ACID transactions,
+mandatory checks that ML can never override, ML fault tolerance, Flyway migrations, OpenAPI docs,
+27 JUnit integration tests, Docker Compose, GitHub Actions CI.
 
 ## Risk decision bands
 
@@ -130,12 +150,10 @@ documentation/  Problem statement, architecture, database design, API reference
 
 ## Roadmap (next versions)
 
-- Email verification and TOTP two-factor sign-in; refresh tokens and token revocation on password change
-- Fraud case management (cases, assignment, notes, lifecycle) on top of the current review queue
-- Scheduled/recurring payments, budgets and savings goals
-- Train on PaySim and add model-performance monitoring (false-positive tracking from analyst decisions)
-- Fraud network graph (BFS over transfers between related accounts)
+- Real email/SMS delivery (codes are shown on screen in demo mode today) and authenticator-app (TOTP) 2FA
+- Virtual international payments with FX rates
+- Train on PaySim and retrain from analyst case outcomes
 - Testcontainers-based PostgreSQL integration tests; Redis for distributed rate limiting
-- Real-time admin dashboard via WebSockets or Server-Sent Events
+- Real-time admin dashboard via WebSockets or Server-Sent Events; full translation of every page
 
 See [`documentation/`](documentation) for the design notes.

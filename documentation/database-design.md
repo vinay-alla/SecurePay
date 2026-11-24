@@ -20,6 +20,21 @@ Schema source of truth: [`backend/src/main/resources/db/migration/V1__init.sql`]
 | `login_history` | Sign-in attempts | `success`, `ip_address`, `user_agent`, `device_id` |
 | `trusted_devices` | Device recognition | UNIQUE (`user_id`, `device_id`), `trusted` |
 
+Added in `V3__feature_expansion.sql`:
+
+| Table | Purpose |
+|---|---|
+| `verification_codes` | Hashed one-time codes for 2FA sign-in, password reset and email verification, bound to a random challenge |
+| `cards` | Virtual cards (last four digits only), status, switches and per-card limit |
+| `scheduled_payments` | One-off and recurring transfers with next run time, run count and last result |
+| `fraud_cases`, `fraud_case_notes` | Investigation cases (priority, status, assignment, resolution) and their notes |
+| `support_tickets`, `ticket_messages` | Customer support threads, optionally linked to a transaction and a fraud case |
+| `budgets`, `savings_goals` | Monthly category budgets and savings goals |
+
+New columns: `users.token_version / two_factor_enabled / email_verified / phone / preferred_language`,
+`accounts.per_txn_limit / daily_limit / monthly_limit / merchant_category`,
+`transactions.card_id / scheduled_payment_id / reversal_of / merchant_reference`, `alerts.channels`.
+
 Roles are stored as a column on `users` (CUSTOMER/ADMIN) rather than separate `roles`/`user_roles` tables,
 because each user has exactly one role in this system. Split it out if users ever need several roles.
 

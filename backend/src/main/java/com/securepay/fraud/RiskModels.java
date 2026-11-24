@@ -18,7 +18,8 @@ public final class RiskModels {
 
     /** Everything the engine needs to know about the transaction being assessed. */
     public record RiskContext(User user, Account from, Account to, BigDecimal amount, BankTransaction.Type type,
-                              BankTransaction.Category category, String deviceId, Instant now) {
+                              BankTransaction.Category category, String deviceId, Instant now,
+                              java.util.Set<Long> senderAccountIds, com.securepay.model.Card card) {
     }
 
     /** One reason that added points to the score. */

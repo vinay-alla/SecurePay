@@ -27,9 +27,15 @@ public class AccountService {
     private final AuditService audit;
     private final SecureRandom random;
     private final Clock clock;
+    private final com.securepay.fraud.FraudRuleService ruleService;
+    private final com.securepay.repository.BankTransactionRepository txns;
+    private final com.securepay.config.SecurePayProperties props;
 
     public AccountService(AccountRepository accounts, UserRepository users, LedgerService ledger, AlertService alerts,
-                          AuditService audit, SecureRandom random, Clock clock) {
+                          AuditService audit, SecureRandom random, Clock clock,
+                          com.securepay.fraud.FraudRuleService ruleService,
+                          com.securepay.repository.BankTransactionRepository txns,
+                          com.securepay.config.SecurePayProperties props) {
         this.accounts = accounts;
         this.users = users;
         this.ledger = ledger;
@@ -37,6 +43,9 @@ public class AccountService {
         this.audit = audit;
         this.random = random;
         this.clock = clock;
+        this.ruleService = ruleService;
+        this.txns = txns;
+        this.props = props;
     }
 
     @Transactional
@@ -105,6 +114,64 @@ public class AccountService {
         audit.log(adminEmail, "ACCOUNT_STATUS_CHANGED", account.getAccountNumber(),
                 before + " -> " + status + ", reason: " + reason);
         return AccountDto.of(account);
+    }
+
+    @Transactional(readOnly = true)
+    public com.securepay.dto.AccountDtos.LimitsDto limits(Long userId, Long accountId) {
+        return limitsDto(owned(userId, accountId));
+    }
+
+    /** Customers can only tighten limits; anything above the bank-wide limit is rejected by the server. */
+    @Transactional
+    public com.securepay.dto.AccountDtos.LimitsDto updateLimits(Long userId, Long accountId,
+                                                                com.securepay.dto.AccountDtos.LimitsRequest req) {
+        Account a = owned(userId, accountId);
+        var rules = ruleService.current();
+        check("Per-transaction", req.perTxnLimit(), rules.enabled("PER_TXN_LIMIT"));
+        check("Daily", req.dailyLimit(), rules.enabled("DAILY_LIMIT"));
+        check("Monthly", req.monthlyLimit(), rules.enabled("MONTHLY_LIMIT"));
+        if (req.perTxnLimit() != null && req.dailyLimit() != null && req.perTxnLimit().compareTo(req.dailyLimit()) > 0) {
+            throw ApiException.badRequest("The per-transaction limit cannot be higher than the daily limit");
+        }
+        if (req.dailyLimit() != null && req.monthlyLimit() != null && req.dailyLimit().compareTo(req.monthlyLimit()) > 0) {
+            throw ApiException.badRequest("The daily limit cannot be higher than the monthly limit");
+        }
+        String before = a.getPerTxnLimit() + "/" + a.getDailyLimit() + "/" + a.getMonthlyLimit();
+        a.setPerTxnLimit(req.perTxnLimit());
+        a.setDailyLimit(req.dailyLimit());
+        a.setMonthlyLimit(req.monthlyLimit());
+        audit.log(a.getUser().getEmail(), "LIMITS_UPDATED", a.getAccountNumber(),
+                "per-txn/daily/monthly " + before + " -> " + req.perTxnLimit() + "/" + req.dailyLimit() + "/" + req.monthlyLimit());
+        return limitsDto(a);
+    }
+
+    private static void check(String label, java.math.BigDecimal value,
+                              java.util.Optional<com.securepay.model.FraudRule> bankRule) {
+        bankRule.map(com.securepay.model.FraudRule::getThreshold).ifPresent(bank -> {
+            if (value != null && value.compareTo(bank) > 0) {
+                throw ApiException.badRequest(label + " limit cannot be higher than the bank limit of " + bank.toPlainString());
+            }
+        });
+    }
+
+    private com.securepay.dto.AccountDtos.LimitsDto limitsDto(Account a) {
+        var rules = ruleService.current();
+        java.time.ZoneId zone = props.zone();
+        java.time.LocalDate today = java.time.LocalDate.now(clock.withZone(zone));
+        var statuses = java.util.EnumSet.of(com.securepay.model.BankTransaction.Status.COMPLETED,
+                com.securepay.model.BankTransaction.Status.HELD, com.securepay.model.BankTransaction.Status.PENDING_VERIFICATION);
+        return new com.securepay.dto.AccountDtos.LimitsDto(a.getId(), a.getPerTxnLimit(), a.getDailyLimit(), a.getMonthlyLimit(),
+                rules.enabled("PER_TXN_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
+                rules.enabled("DAILY_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
+                rules.enabled("MONTHLY_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
+                txns.sumOutgoingSince(a.getId(), today.atStartOfDay(zone).toInstant(), statuses),
+                txns.sumOutgoingSince(a.getId(), today.withDayOfMonth(1).atStartOfDay(zone).toInstant(), statuses));
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.securepay.dto.AccountDtos.BillerDto> merchants() {
+        return accounts.findByMerchantCategoryIsNotNullOrderByIdAsc().stream()
+                .map(com.securepay.dto.AccountDtos.BillerDto::of).toList();
     }
 
     private Account owned(Long userId, Long accountId) {

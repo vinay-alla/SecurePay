@@ -65,15 +65,37 @@ public class DataSeeder implements ApplicationRunner {
         Account cash = accounts.findFirstBySystemAccountTrue().orElseGet(() ->
                 accounts.save(new Account(SYSTEM_ACCOUNT_NUMBER, null, Account.Type.SYSTEM, true, now)));
 
+        // Verified merchants and billers are part of the bank's directory, so they exist even without demo data.
+        if (accounts.findByMerchantCategoryIsNotNullOrderByIdAsc().isEmpty()) {
+            String[][] merchants = {
+                    {"PowerGrid Electricity", "UTILITIES"}, {"AquaCity Water Board", "UTILITIES"},
+                    {"Skyline Mobile & Broadband", "UTILITIES"}, {"CityGas Supply", "UTILITIES"},
+                    {"FreshMart Groceries", "FOOD"}, {"QuickBite Restaurants", "FOOD"},
+                    {"StyleHub Fashion", "SHOPPING"}, {"GadgetZone Electronics", "SHOPPING"},
+                    {"MetroRide Transit", "TRANSPORT"}, {"CineMax Theatres", "ENTERTAINMENT"},
+                    {"CarePlus Pharmacy", "HEALTHCARE"}, {"BrightPath Academy", "EDUCATION"}};
+            for (String[] m : merchants) {
+                String slug = m[0].toLowerCase().replaceAll("[^a-z]+", "-").replaceAll("(^-|-$)", "");
+                User owner = users.save(new User(m[0], slug + "@merchants.securepay.local",
+                        encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now));
+                Account acc = accountService.open(owner, Account.Type.CURRENT);
+                acc.setMerchantCategory(m[1]);
+            }
+        }
+
         var seed = props.seed();
         if (!seed.enabled() || users.existsByEmailIgnoreCase(seed.adminEmail())) {
             return;
         }
         users.save(new User("SecurePay Admin", seed.adminEmail().toLowerCase(), encoder.encode(seed.adminPassword()),
                 User.Role.ADMIN, now));
+        // A second analyst so cases can be assigned. Same seeded password as the admin (local demo only).
+        users.save(new User("Priya Analyst", "analyst@securepay.local", encoder.encode(seed.adminPassword()),
+                User.Role.ADMIN, now));
 
         User demo = users.save(new User("Demo Customer", seed.demoEmail().toLowerCase(),
                 encoder.encode(seed.demoPassword()), User.Role.CUSTOMER, now.minus(Duration.ofDays(120))));
+        demo.setEmailVerified(true);
         User ravi = users.save(new User("Ravi Kumar", "ravi@securepay.local",
                 encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now.minus(Duration.ofDays(200))));
         User meera = users.save(new User("Meera Shop", "meera@securepay.local",

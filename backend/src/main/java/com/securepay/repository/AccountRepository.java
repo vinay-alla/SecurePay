@@ -21,6 +21,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     boolean existsByAccountNumber(String accountNumber);
 
+    List<Account> findByMerchantCategoryIsNotNullOrderByIdAsc();
+
     /** SELECT ... FOR UPDATE: blocks other transactions from changing this row until we commit. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.id = :id")

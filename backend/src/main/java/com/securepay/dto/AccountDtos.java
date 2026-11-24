@@ -42,6 +42,24 @@ public final class AccountDtos {
         }
     }
 
+    /** Customer-chosen limits; null clears a limit (falls back to the bank's). */
+    public record LimitsRequest(
+            @DecimalMin("1.00") @Digits(integer = 15, fraction = 2) BigDecimal perTxnLimit,
+            @DecimalMin("1.00") @Digits(integer = 15, fraction = 2) BigDecimal dailyLimit,
+            @DecimalMin("1.00") @Digits(integer = 15, fraction = 2) BigDecimal monthlyLimit) {
+    }
+
+    public record LimitsDto(Long accountId, BigDecimal perTxnLimit, BigDecimal dailyLimit, BigDecimal monthlyLimit,
+                            BigDecimal bankPerTxnLimit, BigDecimal bankDailyLimit, BigDecimal bankMonthlyLimit,
+                            BigDecimal usedToday, BigDecimal usedThisMonth) {
+    }
+
+    public record BillerDto(String accountNumber, String name, String category) {
+        public static BillerDto of(Account a) {
+            return new BillerDto(a.getAccountNumber(), a.getUser().getFullName(), a.getMerchantCategory());
+        }
+    }
+
     public record StatusChangeRequest(@NotNull Account.Status status, @NotBlank @Size(max = 255) String reason) {
     }
 }

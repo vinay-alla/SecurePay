@@ -78,7 +78,21 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 
 ## Known limitations / next steps
 
-- JWTs are not revoked on password change (add a token version or short-lived access + refresh tokens).
-- The rate limiter is in-memory (use Redis when running more than one backend instance).
+- Sessions are revoked with a per-user token version; there are no refresh tokens yet (sessions last 60 minutes).
+- One-time codes are shown on screen in demo mode instead of being emailed or texted.
+- The rate limiter and the scheduler are single-instance (use Redis and a distributed lock such as ShedLock
+  to run several backend instances).
 - The system cash account is a single hot row for deposits/withdrawals; shard it if throughput matters.
-- Fraud cases are represented by the HELD review queue; a full case-management module is planned.
+
+## Background jobs (`SchedulingConfig`)
+
+Every 30 seconds: run due scheduled payments (each through the normal pipeline, with idempotency key
+`sched-{id}-{run}` so a crash and retry cannot pay twice, and catch-up runs collapsed into one), then release
+funds held by OTP checks that expired without being completed.
+
+## Fraud case lifecycle
+
+HOLD and DECLINE decisions open a case automatically (priority from the risk level); customer disputes open
+one from a support ticket. Approving or rejecting a held payment resolves its case as a false positive or
+confirmed fraud. Those outcomes give the "hold precision" figure on the ML monitoring page: real analyst
+feedback on the whole hybrid engine.

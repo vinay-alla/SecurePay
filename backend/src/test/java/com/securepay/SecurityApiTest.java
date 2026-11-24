@@ -17,7 +17,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// The test clock never moves, so the per-minute auth rate limit is raised to avoid counting every test together.
+@SpringBootTest(properties = {"securepay.scheduler.enabled=false", "securepay.security.login-requests-per-minute=1000"})
 @AutoConfigureMockMvc
 @Import(TestClockConfig.class)
 class SecurityApiTest {
@@ -69,6 +70,42 @@ class SecurityApiTest {
         String right = "{\"email\":\"" + email + "\",\"password\":\"Test@12345\"}";
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(right))
                 .andExpect(status().isLocked());
+    }
+
+    @Test
+    void signOutEverywhereInvalidatesExistingTokens() throws Exception {
+        String token = registerAndGetToken();
+        mvc.perform(post("/api/auth/logout-all").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/accounts").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void twoStepSignInRequiresTheCode() throws Exception {
+        String email = "twofa-" + UUID.randomUUID() + "@test.local";
+        String token = register(email);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/auth/profile")
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"twoFactorEnabled\":true}"))
+                .andExpect(status().isOk());
+        String login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"Test@12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.twoFactorRequired").value(true))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode challenge = json.readTree(login);
+        String code = challenge.get("demoCode").asText();
+        String wrong = code.equals("000000") ? "111111" : "000000";
+        String body = "{\"challenge\":\"%s\",\"code\":\"%s\"}";
+        mvc.perform(post("/api/auth/login/verify").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(challenge.get("challenge").asText(), wrong)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/login/verify").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(challenge.get("challenge").asText(), code)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
     private String registerAndGetToken() throws Exception {

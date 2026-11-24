@@ -25,6 +25,25 @@ public final class TransactionDtos {
             @Size(max = 255) String description) {
     }
 
+    public record BillPaymentRequest(
+            @NotNull Long fromAccountId,
+            @NotBlank @Size(max = 20) String billerAccountNumber,
+            @NotBlank @Size(max = 40) @Pattern(regexp = "^[A-Za-z0-9-]+$", message = "Use letters, digits and dashes only") String consumerNumber,
+            @NotNull @DecimalMin(value = "0.01") @Digits(integer = 15, fraction = 2) BigDecimal amount) {
+    }
+
+    /** Pay a merchant from an account, or with a virtual card (then the card's linked account is used). */
+    public record MerchantPaymentRequest(
+            @NotBlank @Size(max = 20) String merchantAccountNumber,
+            @NotNull @DecimalMin(value = "0.01") @Digits(integer = 15, fraction = 2) BigDecimal amount,
+            Long fromAccountId,
+            Long cardId,
+            @Size(max = 255) String description) {
+    }
+
+    public record ReverseRequest(@NotBlank @Size(max = 255) String reason) {
+    }
+
     public record VerifyOtpRequest(@NotBlank @Pattern(regexp = "\\d{6}", message = "Enter the 6-digit code") String otp) {
     }
 
@@ -39,7 +58,8 @@ public final class TransactionDtos {
                                  BigDecimal amount, String direction, String fromAccountNumber, String fromName,
                                  String toAccountNumber, String toName, String description, Integer riskScore,
                                  String riskLevel, String failureReason, String initiatedBy, String reviewedBy,
-                                 Instant createdAt, Instant completedAt) {
+                                 Instant createdAt, Instant completedAt, String merchantReference, Long cardId,
+                                 Long reversalOf, boolean scheduled) {
 
         public static TransactionDto of(BankTransaction t, Set<Long> viewerAccountIds) {
             String direction = null;
@@ -53,7 +73,8 @@ public final class TransactionDtos {
                     number(t.getToAccount()), name(t.getToAccount()),
                     t.getDescription(), t.getRiskScore(), t.getRiskLevel() == null ? null : t.getRiskLevel().name(),
                     t.getFailureReason(), t.getInitiatedBy().getEmail(), t.getReviewedBy(),
-                    t.getCreatedAt(), t.getCompletedAt());
+                    t.getCreatedAt(), t.getCompletedAt(), t.getMerchantReference(), t.getCardId(),
+                    t.getReversalOf(), t.getScheduledPaymentId() != null);
         }
 
         private static String number(Account a) {

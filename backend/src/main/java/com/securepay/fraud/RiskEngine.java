@@ -34,7 +34,8 @@ import java.util.*;
 @Component
 public class RiskEngine {
 
-    private static final Set<Type> OUTGOING = EnumSet.of(Type.TRANSFER, Type.WITHDRAWAL);
+    private static final Set<Type> OUTGOING =
+            EnumSet.of(Type.TRANSFER, Type.WITHDRAWAL, Type.BILL_PAYMENT, Type.MERCHANT_PAYMENT);
     private static final Set<Status> LIVE = EnumSet.of(Status.COMPLETED, Status.PENDING_VERIFICATION, Status.HELD);
     private static final Set<Status> LIVE_OR_DECLINED =
             EnumSet.of(Status.COMPLETED, Status.PENDING_VERIFICATION, Status.HELD, Status.DECLINED);
@@ -102,7 +103,8 @@ public class RiskEngine {
 
         // ---- Recipient history ----
         boolean newRecipient = false;
-        if (ctx.type() == Type.TRANSFER && ctx.to() != null) {
+        // Verified merchants and billers are not "new people", so only person-to-person transfers are checked.
+        if (ctx.type() == Type.TRANSFER && ctx.to() != null && !ctx.to().isMerchant()) {
             newRecipient = txns.countCompletedTransfersTo(userId, ctx.to().getId()) == 0;
             if (newRecipient) {
                 String detail = beneficiaries.findByUserIdAndAccountNumber(userId, ctx.to().getAccountNumber())
@@ -170,6 +172,31 @@ public class RiskEngine {
             });
         }
 
+        // ---- Suspicious fund movement: money flowing back towards the sender (graph check, 1 or 2 hops) ----
+        if (ctx.type() == Type.TRANSFER && ctx.to() != null && ctx.senderAccountIds() != null
+                && !ctx.senderAccountIds().isEmpty()) {
+            rules.enabled("CIRCULAR_FLOW").ifPresent(r -> {
+                var since = ctx.now().minus(Duration.ofHours(24));
+                long direct = txns.countDirectReturnFlow(ctx.to().getId(), ctx.senderAccountIds(), since);
+                long twoHop = direct > 0 ? 0 : txns.countTwoHopReturnFlow(ctx.to().getId(), ctx.senderAccountIds(), since);
+                if (direct > 0) {
+                    signals.add(signal(r, "this account sent money to you in the last 24 hours (round-tripping)"));
+                } else if (twoHop > 0) {
+                    signals.add(signal(r, "money from this account reached you through another account in the last 24 hours"));
+                }
+            });
+        }
+
+        // ---- Card: brand-new card used for an online payment ----
+        if (ctx.card() != null) {
+            rules.enabled("CARD_NOT_PRESENT_NEW").ifPresent(r -> {
+                long hours = rules.thresholdValue(r, "24").longValue();
+                if (ctx.card().getCreatedAt().isAfter(ctx.now().minus(Duration.ofHours(hours)))) {
+                    signals.add(signal(r, "card ending " + ctx.card().getLast4() + " was created less than " + hours + " hours ago"));
+                }
+            });
+        }
+
         int ruleScore = Math.min(100, signals.stream().mapToInt(RiskSignal::points).sum());
 
         // ---- Layer 3: machine learning ----
@@ -186,7 +213,8 @@ public class RiskEngine {
         features.put("new_beneficiary", newRecipient ? 1 : 0);
         features.put("hour", hour);
         features.put("balance_ratio", balanceRatio.doubleValue());
-        features.put("type", ctx.type().name());
+        // The model was trained on TRANSFER/WITHDRAWAL; payments to merchants look like transfers to it.
+        features.put("type", ctx.type() == Type.WITHDRAWAL ? "WITHDRAWAL" : "TRANSFER");
         features.put("category", ctx.category().name());
 
         Double probability = null;

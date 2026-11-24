@@ -44,6 +44,17 @@ public class Account {
     @Column(nullable = false)
     private boolean systemAccount;
 
+    /** Customer-chosen limits. Null means "use the bank-wide limit". They can only be lower than the bank's. */
+    @Column(precision = 19, scale = 2)
+    private BigDecimal perTxnLimit;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal dailyLimit;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal monthlyLimit;
+
+    /** Set for verified merchant and biller accounts (e.g. UTILITIES, FOOD). */
+    private String merchantCategory;
+
     @Version
     private long version;
 
@@ -92,4 +103,13 @@ public class Account {
     public void setStatus(Status status) { this.status = status; }
     public boolean isSystemAccount() { return systemAccount; }
     public Instant getCreatedAt() { return createdAt; }
+    public BigDecimal getPerTxnLimit() { return perTxnLimit; }
+    public void setPerTxnLimit(BigDecimal perTxnLimit) { this.perTxnLimit = perTxnLimit; }
+    public BigDecimal getDailyLimit() { return dailyLimit; }
+    public void setDailyLimit(BigDecimal dailyLimit) { this.dailyLimit = dailyLimit; }
+    public BigDecimal getMonthlyLimit() { return monthlyLimit; }
+    public void setMonthlyLimit(BigDecimal monthlyLimit) { this.monthlyLimit = monthlyLimit; }
+    public String getMerchantCategory() { return merchantCategory; }
+    public void setMerchantCategory(String merchantCategory) { this.merchantCategory = merchantCategory; }
+    public boolean isMerchant() { return merchantCategory != null; }
 }

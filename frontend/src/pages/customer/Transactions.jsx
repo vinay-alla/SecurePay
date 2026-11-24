@@ -1,11 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import Icon from '../../components/icons.jsx';
 import OtpForm from '../../components/OtpForm.jsx';
 import RiskPanel from '../../components/RiskPanel.jsx';
-import { Amount, Card, Empty, ErrorBanner, Loading, PageHeader, Pager, RiskBadge, StatusBadge } from '../../components/ui.jsx';
+import { Amount, Button, Card, Empty, ErrorBanner, KeyValue, Loading, PageHeader, Pager, RiskBadge, StatusBadge } from '../../components/ui.jsx';
+import { useFeedback } from '../../context/Feedback.jsx';
+import { useT } from '../../context/Preferences.jsx';
 import { api, dateTime, money } from '../../services/api.js';
+import { NewTicketDialog } from './Support.jsx';
+
+const typeIcon = {
+  TRANSFER: 'send', DEPOSIT: 'plus', WITHDRAWAL: 'arrowUpRight', BILL_PAYMENT: 'receipt', MERCHANT_PAYMENT: 'card', REVERSAL: 'undo',
+};
 
 export default function Transactions() {
+  const t = useT();
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -17,39 +26,48 @@ export default function Transactions() {
 
   return (
     <>
-      <PageHeader title="Transactions" subtitle="Everything in and out of your accounts, newest first." />
+      <PageHeader icon="list" title={t('nav.transactions')} subtitle="Everything in and out of your accounts, newest first." />
       <ErrorBanner error={error} />
-      <Card>
-        {!data ? <Loading /> : data.items.length === 0 ? <Empty>No transactions yet.</Empty> : (
-          <div className="-mx-5 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+      <Card padded={false}>
+        {!data ? <div className="p-5"><Loading /></div> : data.items.length === 0 ? <Empty icon="list" title="No transactions yet" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-sm">
+              <thead className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-2 font-medium">Date</th>
-                  <th className="px-2 py-2 font-medium">Description</th>
-                  <th className="px-2 py-2 font-medium">Status</th>
-                  <th className="px-2 py-2 font-medium">Risk</th>
-                  <th className="px-5 py-2 text-right font-medium">Amount</th>
+                  <th className="px-5 py-3 font-medium">Description</th>
+                  <th className="px-2 py-3 font-medium">Date</th>
+                  <th className="px-2 py-3 font-medium">Status</th>
+                  <th className="px-2 py-3 font-medium">Risk</th>
+                  <th className="px-5 py-3 text-right font-medium">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data.items.map((t) => (
-                  <tr key={t.id} className="cursor-pointer hover:bg-slate-50" onClick={() => navigate(`/app/transactions/${t.id}`)}>
-                    <td className="whitespace-nowrap px-5 py-3 text-slate-500">{dateTime(t.createdAt)}</td>
-                    <td className="px-2 py-3">
-                      <p className="font-medium text-slate-900">{t.description}</p>
-                      <p className="text-xs text-slate-500">{t.direction === 'DEBIT' ? `to ${t.toName}` : `from ${t.fromName}`} &middot; {t.category.toLowerCase()}</p>
+                {data.items.map((x) => (
+                  <tr key={x.id} tabIndex={0} className="cursor-pointer hover:bg-slate-50 focus:bg-slate-50"
+                      onClick={() => navigate(`/app/transactions/${x.id}`)}
+                      onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/transactions/${x.id}`)}>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${x.direction === 'CREDIT' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                          <Icon name={typeIcon[x.type] || 'send'} className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">{x.description}</p>
+                          <p className="text-xs text-slate-500">{x.direction === 'DEBIT' ? `to ${x.toName}` : `from ${x.fromName}`} · {x.category.toLowerCase()}{x.scheduled && ' · scheduled'}</p>
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-2 py-3"><StatusBadge status={t.status} /></td>
-                    <td className="px-2 py-3">{t.direction === 'DEBIT' ? <RiskBadge level={t.riskLevel} score={t.riskScore} /> : <span className="text-xs text-slate-400">-</span>}</td>
-                    <td className="px-5 py-3 text-right"><Amount value={t.amount} direction={t.direction} /></td>
+                    <td className="whitespace-nowrap px-2 py-3 text-slate-500">{dateTime(x.createdAt)}</td>
+                    <td className="px-2 py-3"><StatusBadge status={x.status} /></td>
+                    <td className="px-2 py-3">{x.direction === 'DEBIT' ? <RiskBadge level={x.riskLevel} score={x.riskScore} /> : <span className="text-xs text-slate-400">-</span>}</td>
+                    <td className="px-5 py-3 text-right"><Amount value={x.amount} direction={x.direction} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        <Pager page={page} totalPages={data?.totalPages} onChange={setPage} />
+        <div className="px-5 pb-4"><Pager page={page} totalPages={data?.totalPages} onChange={setPage} /></div>
       </Card>
     </>
   );
@@ -57,55 +75,56 @@ export default function Transactions() {
 
 export function TransactionDetail() {
   const { id } = useParams();
+  const { toast } = useFeedback();
+  const navigate = useNavigate();
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState(null);
+  const [reporting, setReporting] = useState(false);
 
-  const load = () => api(`/transactions/${id}`).then(setDetail).catch(setError);
-  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback(() => api(`/transactions/${id}`).then(setDetail).catch(setError), [id]);
+  useEffect(() => { load(); }, [load]);
 
   if (error) return <ErrorBanner error={error} />;
-  if (!detail) return <Loading />;
-  const t = detail.transaction;
-  const rows = [
-    ['Reference', t.reference],
-    ['Type', t.type],
-    ['Category', t.category],
-    ['From', `${t.fromName} · ${t.fromAccountNumber}`],
-    ['To', `${t.toName} · ${t.toAccountNumber}`],
-    ['Created', dateTime(t.createdAt)],
-    ['Completed', dateTime(t.completedAt)],
-    ['Note', t.description],
-  ];
-  if (t.failureReason) rows.push(['Reason', t.failureReason]);
-  if (t.reviewedBy) rows.push(['Reviewed by', 'SecurePay fraud team']);
+  if (!detail) return <Loading rows={6} />;
+  const x = detail.transaction;
 
   return (
     <>
-      <PageHeader title={<span className="tabular">{money(t.amount)}</span>} subtitle={t.description}
-                  action={<Link to="/app/transactions" className="text-sm text-brand-700">Back to transactions</Link>} />
+      <PageHeader title={<span className="tabular">{money(x.amount)}</span>} subtitle={x.description}
+                  action={<div className="flex gap-2">
+                    <Button variant="secondary" icon="flag" onClick={() => setReporting(true)}>Report a problem</Button>
+                    <Link to="/app/transactions" className="inline-flex items-center rounded-lg px-3 py-2 text-sm text-brand-700 hover:bg-brand-50">Back</Link>
+                  </div>} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Details" action={<StatusBadge status={t.status} />}>
-          <dl className="divide-y divide-slate-100 text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 py-2">
-                <dt className="text-slate-500">{k}</dt>
-                <dd className="text-right text-slate-900">{v || '-'}</dd>
-              </div>
-            ))}
-          </dl>
-          {t.status === 'PENDING_VERIFICATION' && t.direction === 'DEBIT' && (
-            <div className="mt-4"><OtpForm transactionId={t.id} onResult={() => load()} /></div>
+        <Card title="Details" action={<StatusBadge status={x.status} />}>
+          <KeyValue rows={[
+            ['Reference', <span key="r" className="tabular">{x.reference}</span>],
+            ['Type', x.type.replaceAll('_', ' ').toLowerCase()],
+            ['Category', x.category.toLowerCase()],
+            ['From', `${x.fromName} · ${x.fromAccountNumber}`],
+            ['To', `${x.toName} · ${x.toAccountNumber}`],
+            x.merchantReference && ['Consumer number', x.merchantReference],
+            x.cardId && ['Paid with', 'Virtual card'],
+            x.scheduled && ['Origin', 'Scheduled payment'],
+            ['Created', dateTime(x.createdAt)],
+            ['Completed', dateTime(x.completedAt)],
+            x.failureReason && ['Reason', x.failureReason],
+            x.reviewedBy && ['Reviewed by', 'SecurePay fraud team'],
+          ]} />
+          {x.status === 'REVERSED' && <p className="mt-3 rounded-lg bg-violet-50 p-3 text-sm text-violet-700">This payment was reversed and the money returned.</p>}
+          {x.status === 'PENDING_VERIFICATION' && x.direction === 'DEBIT' && (
+            <div className="mt-4"><OtpForm transactionId={x.id} onResult={() => load()} /></div>
           )}
         </Card>
         <div className="space-y-4">
           {detail.risk && <Card title="Risk assessment"><RiskPanel risk={detail.risk} /></Card>}
-          <Card title="Ledger entries">
-            {detail.ledger.length === 0 ? <Empty>No money has moved for this transaction.</Empty> : (
+          <Card title="Ledger entries" subtitle="Double-entry: every debit has a matching credit.">
+            {detail.ledger.length === 0 ? <Empty icon="scroll">No money has moved for this transaction.</Empty> : (
               <ul className="divide-y divide-slate-100 text-sm">
                 {detail.ledger.map((e, i) => (
                   <li key={i} className="flex justify-between py-2">
                     <span className="tabular text-slate-600">{e.direction} {e.accountNumber}</span>
-                    <span className="tabular">{money(e.amount)} <span className="text-xs text-slate-400">bal {money(e.balanceAfter)}</span></span>
+                    <span className="tabular text-slate-900">{money(e.amount)} <span className="text-xs text-slate-400">bal {money(e.balanceAfter)}</span></span>
                   </li>
                 ))}
               </ul>
@@ -113,6 +132,11 @@ export function TransactionDetail() {
           </Card>
         </div>
       </div>
+      {reporting && (
+        <NewTicketDialog presetTransaction={x} presetCategory={x.direction === 'DEBIT' ? 'UNAUTHORIZED_TRANSACTION' : 'DISPUTE'}
+                         onClose={() => setReporting(false)}
+                         onCreated={(res) => { setReporting(false); toast(`Reported. Ticket ${res.ticket.ticketNumber}${res.ticket.caseNumber ? `, case ${res.ticket.caseNumber}` : ''}.`); navigate('/app/support?tab=tickets'); }} />
+      )}
     </>
   );
 }

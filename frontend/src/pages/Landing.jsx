@@ -22,7 +22,7 @@ export default function Landing() {
   if (user) return <Navigate to={isAdmin ? '/admin' : '/app'} replace />;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-surface">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 md:px-8">
         <Logo />
         <div className="flex gap-2 text-sm">

@@ -9,7 +9,7 @@ import java.time.Instant;
 @Table(name = "transactions")
 public class BankTransaction {
 
-    public enum Type { TRANSFER, DEPOSIT, WITHDRAWAL }
+    public enum Type { TRANSFER, DEPOSIT, WITHDRAWAL, BILL_PAYMENT, MERCHANT_PAYMENT, REVERSAL }
 
     public enum Category {
         TRANSFER, FOOD, SHOPPING, EDUCATION, TRANSPORT, ENTERTAINMENT, HEALTHCARE, UTILITIES, RENT, SALARY, OTHER
@@ -25,7 +25,9 @@ public class BankTransaction {
         /** Blocked by the risk engine or rejected by a reviewer. */
         DECLINED,
         /** Failed a mandatory check (insufficient funds, frozen account, limit). */
-        FAILED
+        FAILED,
+        /** Completed, then refunded by a REVERSAL transaction. */
+        REVERSED
     }
 
     @Id
@@ -74,6 +76,10 @@ public class BankTransaction {
     private Instant otpExpiresAt;
     private int otpAttempts;
     private String reviewedBy;
+    private Long cardId;
+    private Long scheduledPaymentId;
+    private Long reversalOf;
+    private String merchantReference;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -148,4 +154,12 @@ public class BankTransaction {
     public void setReviewedBy(String reviewedBy) { this.reviewedBy = reviewedBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getCompletedAt() { return completedAt; }
+    public Long getCardId() { return cardId; }
+    public void setCardId(Long cardId) { this.cardId = cardId; }
+    public Long getScheduledPaymentId() { return scheduledPaymentId; }
+    public void setScheduledPaymentId(Long scheduledPaymentId) { this.scheduledPaymentId = scheduledPaymentId; }
+    public Long getReversalOf() { return reversalOf; }
+    public void setReversalOf(Long reversalOf) { this.reversalOf = reversalOf; }
+    public String getMerchantReference() { return merchantReference; }
+    public void setMerchantReference(String merchantReference) { this.merchantReference = merchantReference; }
 }

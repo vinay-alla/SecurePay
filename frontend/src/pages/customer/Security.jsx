@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, ErrorBanner, Field, Input, Loading, Notice, PageHeader } from '../../components/ui.jsx';
+import { useNavigate } from 'react-router-dom';
+import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Toggle } from '../../components/ui.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { useFeedback } from '../../context/Feedback.jsx';
+import { LANGUAGES, usePreferences } from '../../context/Preferences.jsx';
 import { api, dateTime } from '../../services/api.js';
 
 export default function Security() {
+  const { user, updateUser, finish, logout } = useAuth();
+  const { t, setLanguage } = usePreferences();
+  const { toast, confirm } = useFeedback();
+  const navigate = useNavigate();
   const [devices, setDevices] = useState(null);
   const [history, setHistory] = useState(null);
+  const [profile, setProfile] = useState({ fullName: user.fullName, phone: user.phone || '', preferredLanguage: user.preferredLanguage || 'en' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const [pwMessage, setPwMessage] = useState(null);
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
@@ -15,45 +23,99 @@ export default function Security() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const changePassword = async (e) => {
+  const saveProfile = async (e) => {
     e.preventDefault();
     setError(null);
-    setPwMessage(null);
     try {
-      await api('/auth/change-password', { method: 'POST', body: pw });
-      setPw({ currentPassword: '', newPassword: '' });
-      setPwMessage('Password updated. For the next 24 hours large transfers get extra checks, in case someone else changed it.');
+      const next = await api('/auth/profile', { method: 'PATCH', body: profile });
+      updateUser(next);
+      setLanguage(next.preferredLanguage);
+      toast('Profile saved');
     } catch (err) {
       setError(err);
     }
   };
 
+  const setTwoFactor = async (enabled) => {
+    try {
+      updateUser(await api('/auth/profile', { method: 'PATCH', body: { twoFactorEnabled: enabled } }));
+      toast(enabled ? 'Two-step sign-in is on' : 'Two-step sign-in is off', enabled ? 'success' : 'info');
+    } catch (err) {
+      toast(err, 'error');
+    }
+  };
+
+  const changePassword = async (e) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      finish(await api('/auth/change-password', { method: 'POST', body: pw })); // new token: old sessions are revoked
+      setPw({ currentPassword: '', newPassword: '' });
+      toast('Password updated. Other devices were signed out.');
+    } catch (err) {
+      setError(err);
+    }
+  };
+
+  const logoutAll = async () => {
+    const ok = await confirm({ title: 'Sign out on every device?', message: 'Including this one. You will need to sign in again.', confirmLabel: 'Sign out everywhere', danger: true });
+    if (!ok) return;
+    await api('/auth/logout-all', { method: 'POST' }).catch(() => {});
+    logout();
+    navigate('/login');
+  };
+
   const toggle = async (d) => {
-    await api(`/auth/devices/${d.id}?trusted=${!d.trusted}`, { method: 'PATCH' }).catch(setError);
+    await api(`/auth/devices/${d.id}?trusted=${!d.trusted}`, { method: 'PATCH' }).catch((err) => toast(err, 'error'));
     load();
   };
 
   return (
     <>
-      <PageHeader title="Security" subtitle="Password, recognised devices and sign-in history." />
+      <PageHeader icon="shield" title={t('nav.security')} subtitle="Profile, sign-in protection, devices and activity." />
       <ErrorBanner error={error} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Change password">
-          {pwMessage && <div className="mb-4"><Notice tone="success">{pwMessage}</Notice></div>}
-          <form onSubmit={changePassword} className="space-y-4">
-            <Field label="Current password">
-              <Input type="password" autoComplete="current-password" required value={pw.currentPassword}
-                     onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
+        <Card title="Profile">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <Field label="Full name" error={error?.fieldErrors?.fullName}><Input required maxLength={120} value={profile.fullName} onChange={(e) => setProfile({ ...profile, fullName: e.target.value })} /></Field>
+            <Field label="Email" hint={user.emailVerified ? 'Verified' : 'Not verified yet: verify it from the dashboard.'}><Input value={user.email} disabled /></Field>
+            <Field label="Mobile number (for SMS alerts)" error={error?.fieldErrors?.phone}><Input type="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+91 98765 43210" /></Field>
+            <Field label={t('top.language')}>
+              <Select value={profile.preferredLanguage} onChange={(e) => setProfile({ ...profile, preferredLanguage: e.target.value })}>
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+              </Select>
             </Field>
-            <Field label="New password" error={error?.fieldErrors?.newPassword} hint="8+ characters with upper and lower case, a number and a symbol">
-              <Input type="password" autoComplete="new-password" required value={pw.newPassword}
-                     onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
-            </Field>
-            <Button type="submit">Update password</Button>
+            <Button type="submit">{t('common.save')}</Button>
           </form>
         </Card>
-        <Card title="Devices">
-          {!devices ? <Loading /> : (
+
+        <div className="space-y-4">
+          <Card title="Sign-in protection">
+            <div className="space-y-5">
+              <Toggle label="Two-step verification" description="Ask for a one-time code every time you sign in."
+                      checked={user.twoFactorEnabled} onChange={setTwoFactor} />
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">Sign out everywhere</p>
+                  <p className="text-xs text-slate-500">Ends every session, on all devices, immediately.</p>
+                </div>
+                <Button variant="secondary" icon="logout" onClick={logoutAll}>Sign out all</Button>
+              </div>
+            </div>
+          </Card>
+          <Card title="Change password">
+            <form onSubmit={changePassword} className="space-y-4">
+              <Field label="Current password"><Input type="password" autoComplete="current-password" required value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></Field>
+              <Field label="New password" error={error?.fieldErrors?.newPassword} hint="8+ characters with upper and lower case, a number and a symbol">
+                <Input type="password" autoComplete="new-password" required value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
+              </Field>
+              <Button type="submit">Update password</Button>
+            </form>
+          </Card>
+        </div>
+
+        <Card title="Devices" className="lg:col-span-2">
+          {!devices ? <Loading rows={2} /> : (
             <ul className="divide-y divide-slate-100">
               {devices.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3 py-3">
@@ -61,19 +123,18 @@ export default function Security() {
                     <p className="truncate text-sm font-medium text-slate-900">
                       {d.label || d.deviceId}{d.current && <span className="ml-2 rounded bg-brand-50 px-1.5 text-xs text-brand-800">this device</span>}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {d.trusted ? 'Trusted' : 'Not trusted'} &middot; last seen {dateTime(d.lastSeenAt)}
-                    </p>
+                    <p className="text-xs text-slate-500">{d.trusted ? 'Trusted' : 'Not trusted'} · last seen {dateTime(d.lastSeenAt)}</p>
                   </div>
                   <Button variant="secondary" onClick={() => toggle(d)}>{d.trusted ? 'Remove trust' : 'Trust'}</Button>
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-slate-500">Payments from untrusted devices get extra risk points. Completing an OTP check trusts the device automatically.</p>
+          <p className="mt-3 text-xs text-slate-500">Payments from untrusted devices get extra risk points. Completing a one-time code on a device trusts it automatically.</p>
         </Card>
+
         <Card title="Recent sign-ins" className="lg:col-span-2">
-          {!history ? <Loading /> : (
+          {!history ? <Loading rows={3} /> : (
             <div className="-mx-5 overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="text-left text-xs uppercase tracking-wide text-slate-500">

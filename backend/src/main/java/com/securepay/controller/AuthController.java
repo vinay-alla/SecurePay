@@ -37,16 +37,53 @@ public class AuthController {
         return auth.login(req, client(http));
     }
 
+    /** Second step of sign-in when two-step verification is on. */
+    @PostMapping("/login/verify")
+    public AuthResponse verifyLogin(@Valid @RequestBody VerifyCodeRequest req, HttpServletRequest http) {
+        return auth.verifyLogin(req, client(http));
+    }
+
+    @PostMapping("/forgot-password")
+    public ChallengeResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        return auth.forgotPassword(req);
+    }
+
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        auth.resetPassword(req);
+        return Map.of("message", "Password reset. Sign in with your new password.");
+    }
+
     @GetMapping("/me")
     public UserDto me(@AuthenticationPrincipal AuthUser user) {
         return auth.me(user.id());
     }
 
+    @PatchMapping("/profile")
+    public UserDto updateProfile(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody UpdateProfileRequest req) {
+        return auth.updateProfile(user.id(), req);
+    }
+
+    @PostMapping("/verify-email/resend")
+    public ChallengeResponse resendEmailCode(@AuthenticationPrincipal AuthUser user) {
+        return auth.resendEmailVerification(user.id());
+    }
+
+    @PostMapping("/verify-email")
+    public UserDto verifyEmail(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody VerifyCodeRequest req) {
+        return auth.verifyEmail(user.id(), req);
+    }
+
     @PostMapping("/change-password")
-    public Map<String, String> changePassword(@AuthenticationPrincipal AuthUser user,
-                                              @Valid @RequestBody ChangePasswordRequest req) {
-        auth.changePassword(user.id(), req);
-        return Map.of("message", "Password updated");
+    public AuthResponse changePassword(@AuthenticationPrincipal AuthUser user,
+                                       @Valid @RequestBody ChangePasswordRequest req) {
+        return auth.changePassword(user.id(), req);
+    }
+
+    @PostMapping("/logout-all")
+    public Map<String, String> logoutAll(@AuthenticationPrincipal AuthUser user) {
+        auth.logoutEverywhere(user.id());
+        return Map.of("message", "Signed out on every device");
     }
 
     @GetMapping("/login-history")

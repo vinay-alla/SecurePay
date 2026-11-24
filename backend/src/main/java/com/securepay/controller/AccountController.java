@@ -67,6 +67,17 @@ public class AccountController {
         return accounts.freezeMine(user.id(), id);
     }
 
+    @GetMapping("/{id}/limits")
+    public com.securepay.dto.AccountDtos.LimitsDto limits(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return accounts.limits(user.id(), id);
+    }
+
+    @PutMapping("/{id}/limits")
+    public com.securepay.dto.AccountDtos.LimitsDto updateLimits(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
+                                                                @Valid @RequestBody com.securepay.dto.AccountDtos.LimitsRequest req) {
+        return accounts.updateLimits(user.id(), id, req);
+    }
+
     @GetMapping("/{id}/statement")
     public ResponseEntity<String> statement(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

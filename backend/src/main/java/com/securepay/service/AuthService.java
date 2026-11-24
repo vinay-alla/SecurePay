@@ -8,6 +8,7 @@ import com.securepay.model.Account;
 import com.securepay.model.Alert;
 import com.securepay.model.LoginHistory;
 import com.securepay.model.User;
+import com.securepay.model.VerificationCode.Purpose;
 import com.securepay.repository.LoginHistoryRepository;
 import com.securepay.repository.UserRepository;
 import com.securepay.security.JwtService;
@@ -25,6 +26,9 @@ import java.time.Instant;
 public class AuthService {
 
     private static final String BAD_CREDENTIALS = "Invalid email or password";
+    private static final Duration LOGIN_CODE_TTL = Duration.ofMinutes(5);
+    private static final Duration RESET_CODE_TTL = Duration.ofMinutes(15);
+    private static final Duration EMAIL_CODE_TTL = Duration.ofHours(24);
 
     private final UserRepository users;
     private final LoginHistoryRepository loginHistory;
@@ -34,12 +38,13 @@ public class AuthService {
     private final DeviceService devices;
     private final AlertService alerts;
     private final AuditService audit;
+    private final CodeService codes;
     private final SecurePayProperties props;
     private final Clock clock;
 
     public AuthService(UserRepository users, LoginHistoryRepository loginHistory, PasswordEncoder encoder,
                        JwtService jwt, AccountService accountService, DeviceService devices, AlertService alerts,
-                       AuditService audit, SecurePayProperties props, Clock clock) {
+                       AuditService audit, CodeService codes, SecurePayProperties props, Clock clock) {
         this.users = users;
         this.loginHistory = loginHistory;
         this.encoder = encoder;
@@ -48,9 +53,12 @@ public class AuthService {
         this.devices = devices;
         this.alerts = alerts;
         this.audit = audit;
+        this.codes = codes;
         this.props = props;
         this.clock = clock;
     }
+
+    // ------------------------------------------------------------------ registration and email
 
     @Transactional
     public AuthResponse register(RegisterRequest req, ClientInfo client) {
@@ -65,11 +73,34 @@ public class AuthService {
         devices.recordSeen(user.getId(), client.deviceId(), client.userAgent(), true);
         loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()),
                 DeviceService.normalise(client.deviceId()), now));
+        CodeService.Issued emailCode = codes.issue(user, Purpose.EMAIL_VERIFY, EMAIL_CODE_TTL);
         alerts.notify(user, "WELCOME", Alert.Severity.INFO,
-                "Welcome to SecurePay! A savings account was opened for you. All money here is virtual.", null);
+                "Welcome to SecurePay! A savings account was opened for you. All money here is virtual. "
+                        + "We sent a verification code to " + email + ".", null);
         audit.log(email, "USER_REGISTERED", "user:" + user.getId(), null);
-        return new AuthResponse(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), false);
+        return AuthResponse.session(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), false,
+                emailCode.challenge(), demo(emailCode.code()));
     }
+
+    @Transactional
+    public ChallengeResponse resendEmailVerification(Long userId) {
+        User user = user(userId);
+        if (user.isEmailVerified()) throw ApiException.badRequest("Your email is already verified");
+        CodeService.Issued issued = codes.issue(user, Purpose.EMAIL_VERIFY, EMAIL_CODE_TTL);
+        return new ChallengeResponse(issued.challenge(), demo(issued.code()),
+                "We sent a new code to " + user.getEmail() + ".");
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public UserDto verifyEmail(Long userId, VerifyCodeRequest req) {
+        User user = codes.verify(req.challenge(), req.code(), Purpose.EMAIL_VERIFY);
+        if (!user.getId().equals(userId)) throw ApiException.badRequest("This code belongs to another user");
+        user.setEmailVerified(true);
+        audit.log(user.getEmail(), "EMAIL_VERIFIED", "user:" + userId, null);
+        return UserDto.of(user);
+    }
+
+    // ------------------------------------------------------------------ sign-in
 
     /** Failed attempts are committed even though we throw (noRollbackFor), so lockout counting works. */
     @Transactional(noRollbackFor = ApiException.class)
@@ -92,9 +123,28 @@ public class AuthService {
             recordFailure(user, client, device, now);
             throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
         }
-
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
+
+        if (user.isTwoFactorEnabled()) {
+            CodeService.Issued issued = codes.issue(user, Purpose.LOGIN_2FA, LOGIN_CODE_TTL);
+            audit.log(user.getEmail(), "LOGIN_2FA_CHALLENGE", "user:" + user.getId(), null);
+            return AuthResponse.twoFactor(issued.challenge(), demo(issued.code()));
+        }
+        return completeLogin(user, client, now);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse verifyLogin(VerifyCodeRequest req, ClientInfo client) {
+        User user = codes.verify(req.challenge(), req.code(), Purpose.LOGIN_2FA);
+        if (user.getStatus() != User.Status.ACTIVE || user.isLocked(clock.instant())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Sign-in is not allowed for this user right now");
+        }
+        return completeLogin(user, client, clock.instant());
+    }
+
+    private AuthResponse completeLogin(User user, ClientInfo client, Instant now) {
+        String device = DeviceService.normalise(client.deviceId());
         boolean newDevice = devices.recordSeen(user.getId(), device, client.userAgent(), false);
         loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()), device, now));
         if (newDevice && user.getRole() == User.Role.CUSTOMER) {
@@ -103,7 +153,7 @@ public class AuthService {
                             + client.ipAddress() + "). If this was not you, change your password and freeze your accounts.", null);
         }
         audit.log(user.getEmail(), "LOGIN_SUCCESS", "user:" + user.getId(), newDevice ? "new device" : null);
-        return new AuthResponse(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), newDevice);
+        return AuthResponse.session(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), newDevice, null, null);
     }
 
     private void recordFailure(User user, ClientInfo client, String device, Instant now) {
@@ -127,9 +177,43 @@ public class AuthService {
         }
     }
 
+    // ------------------------------------------------------------------ passwords and sessions
+
+    /**
+     * Always answers the same way, whether or not the email exists, so it cannot be used to find customers.
+     * (In demo mode the simulated code is included, which does reveal it; demo mode is for local use only.)
+     */
     @Transactional
-    public void changePassword(Long userId, ChangePasswordRequest req) {
-        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+    public ChallengeResponse forgotPassword(ForgotPasswordRequest req) {
+        String message = "If an account exists for that email, we sent a reset code. It is valid for 15 minutes.";
+        return users.findByEmailIgnoreCase(req.email().trim())
+                .filter(u -> u.getStatus() == User.Status.ACTIVE)
+                .map(u -> {
+                    CodeService.Issued issued = codes.issue(u, Purpose.PASSWORD_RESET, RESET_CODE_TTL);
+                    audit.log(u.getEmail(), "PASSWORD_RESET_REQUESTED", "user:" + u.getId(), null);
+                    return new ChallengeResponse(issued.challenge(), demo(issued.code()), message);
+                })
+                .orElseGet(() -> new ChallengeResponse(codes.decoyChallenge(), null, message));
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public void resetPassword(ResetPasswordRequest req) {
+        User user = codes.verify(req.challenge(), req.code(), Purpose.PASSWORD_RESET);
+        Instant now = clock.instant();
+        user.setPasswordHash(encoder.encode(req.newPassword()));
+        user.setPasswordChangedAt(now);
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+        user.revokeTokens();
+        alerts.notify(user, "PASSWORD_RESET", Alert.Severity.CRITICAL,
+                "Your password was reset and all other sessions were signed out. If this was not you, contact support now.", null);
+        audit.log(user.getEmail(), "PASSWORD_RESET", "user:" + user.getId(), "all sessions revoked");
+    }
+
+    /** Returns a fresh token because changing the password signs out every existing session. */
+    @Transactional
+    public AuthResponse changePassword(Long userId, ChangePasswordRequest req) {
+        User user = user(userId);
         if (!encoder.matches(req.currentPassword(), user.getPasswordHash())) {
             throw ApiException.badRequest("Current password is incorrect");
         }
@@ -138,20 +222,65 @@ public class AuthService {
         }
         user.setPasswordHash(encoder.encode(req.newPassword()));
         user.setPasswordChangedAt(clock.instant());
+        user.revokeTokens();
         alerts.notify(user, "PASSWORD_CHANGED", Alert.Severity.WARNING,
-                "Your password was changed. Large transfers in the next 24 hours get extra checks.", null);
-        audit.log(user.getEmail(), "PASSWORD_CHANGED", "user:" + userId, null);
+                "Your password was changed and other sessions were signed out. Large transfers in the next 24 hours get extra checks.", null);
+        audit.log(user.getEmail(), "PASSWORD_CHANGED", "user:" + userId, "all sessions revoked");
+        return AuthResponse.session(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), false, null, null);
+    }
+
+    @Transactional
+    public void logoutEverywhere(Long userId) {
+        User user = user(userId);
+        user.revokeTokens();
+        audit.log(user.getEmail(), "LOGOUT_ALL", "user:" + userId, null);
+    }
+
+    @Transactional
+    public UserDto updateProfile(Long userId, UpdateProfileRequest req) {
+        User user = user(userId);
+        StringBuilder changes = new StringBuilder();
+        if (req.fullName() != null && !req.fullName().isBlank()) {
+            user.setFullName(req.fullName().trim());
+            changes.append("name ");
+        }
+        if (req.phone() != null) {
+            user.setPhone(req.phone().isBlank() ? null : req.phone().trim());
+            changes.append("phone ");
+        }
+        if (req.preferredLanguage() != null) {
+            user.setPreferredLanguage(req.preferredLanguage());
+            changes.append("language ");
+        }
+        if (req.twoFactorEnabled() != null && req.twoFactorEnabled() != user.isTwoFactorEnabled()) {
+            user.setTwoFactorEnabled(req.twoFactorEnabled());
+            changes.append(req.twoFactorEnabled() ? "2fa-on " : "2fa-off ");
+            alerts.notify(user, req.twoFactorEnabled() ? "2FA_ENABLED" : "2FA_DISABLED",
+                    req.twoFactorEnabled() ? Alert.Severity.INFO : Alert.Severity.WARNING,
+                    req.twoFactorEnabled() ? "Two-step sign-in is now on. You will need a one-time code at every sign-in."
+                            : "Two-step sign-in was turned off. If this was not you, change your password.", null);
+        }
+        audit.log(user.getEmail(), "PROFILE_UPDATED", "user:" + userId, changes.toString().trim());
+        return UserDto.of(user);
     }
 
     @Transactional(readOnly = true)
     public UserDto me(Long userId) {
-        return users.findById(userId).map(UserDto::of).orElseThrow(() -> ApiException.notFound("User not found"));
+        return UserDto.of(user(userId));
     }
 
     @Transactional(readOnly = true)
     public PageDto<LoginHistoryDto> loginHistory(Long userId, int page, int size) {
         return PageDto.of(loginHistory.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page, Math.min(size, 100))),
                 LoginHistoryDto::of);
+    }
+
+    private User user(Long userId) {
+        return users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+    }
+
+    private String demo(String code) {
+        return props.demoMode() ? code : null;
     }
 
     private static String shorten(String s) {

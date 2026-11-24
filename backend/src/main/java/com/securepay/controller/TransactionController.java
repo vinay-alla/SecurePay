@@ -38,6 +38,11 @@ public class TransactionController {
         return transactions.verifyOtp(user.id(), id, req.otp());
     }
 
+    @PostMapping("/{id}/resend-otp")
+    public TransactionResult resendOtp(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return transactions.resendOtp(user.id(), id);
+    }
+
     @GetMapping
     public PageDto<TransactionDto> history(@AuthenticationPrincipal AuthUser user,
                                            @RequestParam(defaultValue = "0") int page,

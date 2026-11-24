@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 /**
  * The transaction pipeline:
  * idempotency check -> lock accounts -> mandatory checks -> risk engine -> approve / OTP / hold / decline
- * -> atomic ledger posting -> alert + audit.
+ * -> atomic ledger posting -> case, alert, budget and audit side effects.
  *
  * Every public method runs in one database transaction, so either everything happens or nothing does.
  */
@@ -45,16 +45,26 @@ public class TransactionService {
     private static final int MAX_OTP_ATTEMPTS = 3;
     private static final Set<Status> COUNTS_TOWARDS_LIMIT =
             EnumSet.of(Status.COMPLETED, Status.HELD, Status.PENDING_VERIFICATION);
+    private static final Set<Type> REVERSIBLE = EnumSet.of(Type.TRANSFER, Type.BILL_PAYMENT, Type.MERCHANT_PAYMENT);
+
+    /** Everything needed to run one outgoing payment through the pipeline. */
+    private record Payment(User user, Account from, Account to, BigDecimal amount, Type type, Category category,
+                           String description, String deviceId, String idemKey, Card card, Long scheduleId,
+                           String merchantReference) {
+    }
 
     private final AccountRepository accounts;
     private final BankTransactionRepository txns;
     private final UserRepository users;
+    private final CardRepository cards;
     private final IdempotencyRecordRepository idempotency;
     private final RiskAssessmentRepository assessments;
     private final LedgerEntryRepository ledgerEntries;
     private final LedgerService ledger;
     private final RiskEngine riskEngine;
     private final FraudRuleService ruleService;
+    private final FraudCaseService fraudCases;
+    private final BudgetService budgets;
     private final AlertService alerts;
     private final AuditService audit;
     private final DeviceService devices;
@@ -63,19 +73,24 @@ public class TransactionService {
     private final SecureRandom random;
 
     public TransactionService(AccountRepository accounts, BankTransactionRepository txns, UserRepository users,
-                              IdempotencyRecordRepository idempotency, RiskAssessmentRepository assessments,
-                              LedgerEntryRepository ledgerEntries, LedgerService ledger, RiskEngine riskEngine,
-                              FraudRuleService ruleService, AlertService alerts, AuditService audit,
-                              DeviceService devices, SecurePayProperties props, Clock clock, SecureRandom random) {
+                              CardRepository cards, IdempotencyRecordRepository idempotency,
+                              RiskAssessmentRepository assessments, LedgerEntryRepository ledgerEntries,
+                              LedgerService ledger, RiskEngine riskEngine, FraudRuleService ruleService,
+                              FraudCaseService fraudCases, BudgetService budgets, AlertService alerts,
+                              AuditService audit, DeviceService devices, SecurePayProperties props, Clock clock,
+                              SecureRandom random) {
         this.accounts = accounts;
         this.txns = txns;
         this.users = users;
+        this.cards = cards;
         this.idempotency = idempotency;
         this.assessments = assessments;
         this.ledgerEntries = ledgerEntries;
         this.ledger = ledger;
         this.riskEngine = riskEngine;
         this.ruleService = ruleService;
+        this.fraudCases = fraudCases;
+        this.budgets = budgets;
         this.alerts = alerts;
         this.audit = audit;
         this.devices = devices;
@@ -84,7 +99,7 @@ public class TransactionService {
         this.random = random;
     }
 
-    // ------------------------------------------------------------------ customer operations
+    // ------------------------------------------------------------------ customer money movements
 
     @Transactional
     public TransactionResult deposit(Long userId, String idemKey, Long accountId, MoneyRequest req) {
@@ -122,37 +137,83 @@ public class TransactionService {
     public TransactionResult withdraw(Long userId, String deviceId, String idemKey, Long accountId, MoneyRequest req) {
         Optional<TransactionResult> replay = replay(userId, idemKey);
         if (replay.isPresent()) return replay.get();
-
         User user = user(userId);
         Account from = ownedAccount(userId, accountId);
-        return process(user, from, systemAccount(), req.amount(), Type.WITHDRAWAL, Category.OTHER,
-                blankToDefault(req.description(), "Virtual withdrawal"), deviceId, idemKey);
+        return process(new Payment(user, from, systemAccount(), req.amount(), Type.WITHDRAWAL, Category.OTHER,
+                blankToDefault(req.description(), "Virtual withdrawal"), deviceId, idemKey, null, null, null));
     }
 
     @Transactional
     public TransactionResult transfer(Long userId, String deviceId, String idemKey, TransferRequest req) {
+        return transfer(userId, deviceId, idemKey, req, null);
+    }
+
+    /** Also used by the scheduler, which passes the schedule id so the transaction links back to it. */
+    @Transactional
+    public TransactionResult transfer(Long userId, String deviceId, String idemKey, TransferRequest req, Long scheduleId) {
         Optional<TransactionResult> replay = replay(userId, idemKey);
         if (replay.isPresent()) return replay.get();
 
         User user = user(userId);
         Account from = ownedAccount(userId, req.fromAccountId());
-        Account to = accounts.findByAccountNumber(req.toAccountNumber().trim().toUpperCase())
-                .filter(a -> !a.isSystemAccount())
-                .orElseThrow(() -> ApiException.notFound("Recipient account not found"));
+        Account to = recipient(req.toAccountNumber());
         if (from.getId().equals(to.getId())) {
             throw ApiException.badRequest("You cannot transfer to the same account");
         }
         Category category = req.category() == null ? Category.TRANSFER : req.category();
-        return process(user, from, to, req.amount(), Type.TRANSFER, category,
-                blankToDefault(req.description(), "Transfer to " + to.getAccountNumber()), deviceId, idemKey);
+        return process(new Payment(user, from, to, req.amount(), Type.TRANSFER, category,
+                blankToDefault(req.description(), "Transfer to " + to.getAccountNumber()), deviceId, idemKey,
+                null, scheduleId, null));
+    }
+
+    @Transactional
+    public TransactionResult payBill(Long userId, String deviceId, String idemKey, BillPaymentRequest req) {
+        Optional<TransactionResult> replay = replay(userId, idemKey);
+        if (replay.isPresent()) return replay.get();
+
+        User user = user(userId);
+        Account from = ownedAccount(userId, req.fromAccountId());
+        Account biller = recipient(req.billerAccountNumber());
+        if (!"UTILITIES".equals(biller.getMerchantCategory())) {
+            throw ApiException.badRequest("That account is not a registered biller");
+        }
+        String consumer = req.consumerNumber().trim().toUpperCase();
+        return process(new Payment(user, from, biller, req.amount(), Type.BILL_PAYMENT, Category.UTILITIES,
+                biller.getUser().getFullName() + " bill " + consumer, deviceId, idemKey, null, null, consumer));
+    }
+
+    @Transactional
+    public TransactionResult payMerchant(Long userId, String deviceId, String idemKey, MerchantPaymentRequest req) {
+        Optional<TransactionResult> replay = replay(userId, idemKey);
+        if (replay.isPresent()) return replay.get();
+
+        User user = user(userId);
+        Account merchant = recipient(req.merchantAccountNumber());
+        if (!merchant.isMerchant()) throw ApiException.badRequest("That account is not a registered merchant");
+
+        Card card = null;
+        Account from;
+        if (req.cardId() != null) {
+            card = cards.findById(req.cardId()).filter(c -> c.getUser().getId().equals(userId))
+                    .orElseThrow(() -> ApiException.notFound("Card not found"));
+            from = card.getAccount();
+        } else if (req.fromAccountId() != null) {
+            from = ownedAccount(userId, req.fromAccountId());
+        } else {
+            throw ApiException.badRequest("Choose an account or a card to pay with");
+        }
+        if (from.getId().equals(merchant.getId())) throw ApiException.badRequest("You cannot pay your own account");
+        Category category = categoryOf(merchant);
+        String description = blankToDefault(req.description(), "Payment to " + merchant.getUser().getFullName())
+                + (card == null ? "" : " (card ••" + card.getLast4() + ")");
+        return process(new Payment(user, from, merchant, req.amount(), Type.MERCHANT_PAYMENT, category, description,
+                deviceId, idemKey, card, null, null));
     }
 
     /** Customer enters the OTP for a transaction the risk engine marked MEDIUM. */
     @Transactional
     public TransactionResult verifyOtp(Long userId, Long transactionId, String otp) {
-        BankTransaction t = txns.findById(transactionId)
-                .filter(x -> x.getInitiatedBy().getId().equals(userId))
-                .orElseThrow(() -> ApiException.notFound("Transaction not found"));
+        BankTransaction t = initiatedBy(userId, transactionId);
         ledger.lock(t);
         ledger.lock(t.getFromAccount(), t.getToAccount());
         User user = t.getInitiatedBy();
@@ -164,11 +225,7 @@ public class TransactionService {
         }
         Account from = t.getFromAccount();
         if (t.getOtpExpiresAt() == null || now.isAfter(t.getOtpExpiresAt())) {
-            from.releaseHold(t.getAmount());
-            t.decline("Verification code expired");
-            alerts.notify(user, "VERIFICATION_EXPIRED", Alert.Severity.WARNING,
-                    "Transaction " + t.getReference() + " was cancelled because the verification code expired.", t.getId());
-            audit.log(user.getEmail(), "OTP_EXPIRED", t.getReference(), null);
+            expire(t);
             return result(t, mine, "The code expired, so the transaction was cancelled. Your funds were released.");
         }
         if (!otpMatches(t, otp)) {
@@ -187,7 +244,7 @@ public class TransactionService {
         }
 
         from.releaseHold(t.getAmount());
-        String failure = mandatoryCheck(from, t.getToAccount(), t.getAmount(), now, true);
+        String failure = mandatoryCheck(from, t.getToAccount(), t.getAmount(), now, true, null);
         if (failure != null) {
             t.decline(failure);
             audit.log(user.getEmail(), "OTP_VERIFIED_BUT_BLOCKED", t.getReference(), failure);
@@ -195,12 +252,61 @@ public class TransactionService {
         }
         ledger.post(t, from, t.getToAccount(), now);
         t.complete(now);
+        onCompleted(t);
         devices.trust(userId, t.getDeviceId());
         alerts.notify(user, "TRANSACTION_VERIFIED", Alert.Severity.INFO,
                 "You verified and completed " + t.getReference() + ". This device is now trusted.", t.getId());
         audit.log(user.getEmail(), "OTP_VERIFIED", t.getReference(), "amount=" + t.getAmount());
         return result(t, mine, "Verified. The transaction is complete.");
     }
+
+    /** Sends a fresh code (new 5-minute window, attempts reset) for a transaction still awaiting verification. */
+    @Transactional
+    public TransactionResult resendOtp(Long userId, Long transactionId) {
+        BankTransaction t = initiatedBy(userId, transactionId);
+        ledger.lock(t);
+        Set<Long> mine = accountIdsOf(userId);
+        if (t.getStatus() != Status.PENDING_VERIFICATION) {
+            return result(t, mine, "This transaction is no longer waiting for verification");
+        }
+        String otp = String.format("%06d", random.nextInt(1_000_000));
+        t.setOtpHash(hashOtp(t.getReference(), otp));
+        t.setOtpExpiresAt(clock.instant().plus(OTP_TTL));
+        t.setOtpAttempts(0);
+        audit.log(t.getInitiatedBy().getEmail(), "OTP_RESENT", t.getReference(), null);
+        RiskDto risk = assessments.findByTransactionId(t.getId()).map(RiskDto::of).orElse(null);
+        return new TransactionResult(TransactionDto.of(t, mine), risk, "A new code was sent. It is valid for 5 minutes.",
+                props.demoMode() ? otp : null, false);
+    }
+
+    /** Releases the hold on a PENDING_VERIFICATION transaction whose code expired. Used by the background job. */
+    @Transactional
+    public boolean expirePending(Long transactionId) {
+        BankTransaction t = txns.findById(transactionId).orElse(null);
+        if (t == null) return false;
+        ledger.lock(t);
+        ledger.lock(t.getFromAccount());
+        if (t.getStatus() != Status.PENDING_VERIFICATION || t.getOtpExpiresAt() == null
+                || !clock.instant().isAfter(t.getOtpExpiresAt())) {
+            return false;
+        }
+        expire(t);
+        return true;
+    }
+
+    public List<Long> expiredPendingIds() {
+        return txns.findExpiredPendingIds(clock.instant());
+    }
+
+    private void expire(BankTransaction t) {
+        t.getFromAccount().releaseHold(t.getAmount());
+        t.decline("Verification code expired");
+        alerts.notify(t.getInitiatedBy(), "VERIFICATION_EXPIRED", Alert.Severity.WARNING,
+                "Transaction " + t.getReference() + " was cancelled because it was not verified in time. Your funds were released.", t.getId());
+        audit.log(t.getInitiatedBy().getEmail(), "OTP_EXPIRED", t.getReference(), null);
+    }
+
+    // ------------------------------------------------------------------ customer queries
 
     @Transactional(readOnly = true)
     public PageDto<TransactionDto> history(Long userId, int page, int size) {
@@ -225,15 +331,22 @@ public class TransactionService {
         return new TransactionDetail(TransactionDto.of(t, mine), risk, entries);
     }
 
+    /** Used by support to check that a disputed transaction belongs to the customer. */
+    @Transactional(readOnly = true)
+    public BankTransaction involvingCustomer(Long userId, Long transactionId) {
+        Set<Long> mine = accountIdsOf(userId);
+        return txns.findById(transactionId).filter(x -> involves(x, mine))
+                .orElseThrow(() -> ApiException.notFound("Transaction not found"));
+    }
+
     /** CSV statement for one account between two dates (inclusive), in the bank's time zone. */
     @Transactional(readOnly = true)
     public String statementCsv(Long userId, Long accountId, LocalDate from, LocalDate to) {
         Account account = ownedAccount(userId, accountId);
         ZoneId zone = props.zone();
-        Instant start = from.atStartOfDay(zone).toInstant();
-        Instant end = to.plusDays(1).atStartOfDay(zone).toInstant();
         StringBuilder csv = new StringBuilder("date,reference,type,category,description,debit,credit,status\n");
-        txns.findForAccountBetween(account.getId(), start, end).forEach(t -> {
+        txns.findForAccountBetween(account.getId(), from.atStartOfDay(zone).toInstant(),
+                to.plusDays(1).atStartOfDay(zone).toInstant()).forEach(t -> {
             boolean debit = t.getFromAccount() != null && t.getFromAccount().getId().equals(account.getId());
             csv.append(LocalDateTime.ofInstant(t.getCreatedAt(), zone)).append(',')
                     .append(t.getReference()).append(',')
@@ -265,22 +378,69 @@ public class TransactionService {
         String noteText = note == null || note.isBlank() ? "" : " Note: " + note.trim();
 
         if (approve) {
-            String failure = mandatoryCheck(from, t.getToAccount(), t.getAmount(), now, true);
+            String failure = mandatoryCheck(from, t.getToAccount(), t.getAmount(), now, true, null);
             if (failure != null) {
                 throw new ApiException(HttpStatus.CONFLICT, "Cannot approve: " + failure + ". Reject it instead.");
             }
             ledger.post(t, from, t.getToAccount(), now);
             t.complete(now);
+            onCompleted(t);
+            fraudCases.onHeldTransactionReviewed(t, true, reviewerEmail, note);
             alerts.notify(customer, "TRANSACTION_APPROVED", Alert.Severity.INFO,
                     "Your held transaction " + t.getReference() + " was reviewed and approved.", t.getId());
             audit.log(reviewerEmail, "TRANSACTION_APPROVED", t.getReference(), "amount=" + t.getAmount() + noteText);
             return result(t, null, "Approved and completed");
         }
         t.decline("Rejected by fraud analyst." + noteText);
+        fraudCases.onHeldTransactionReviewed(t, false, reviewerEmail, note);
         alerts.notify(customer, "TRANSACTION_REJECTED", Alert.Severity.WARNING,
                 "Your held transaction " + t.getReference() + " was rejected after review. The funds were released.", t.getId());
         audit.log(reviewerEmail, "TRANSACTION_REJECTED", t.getReference(), "amount=" + t.getAmount() + noteText);
         return result(t, null, "Rejected. Funds released back to the customer.");
+    }
+
+    /**
+     * Refunds a completed payment with a new REVERSAL transaction (the original is never edited, only marked
+     * REVERSED), so the ledger keeps a full history. Fails if the recipient no longer has the money.
+     */
+    @Transactional
+    public TransactionResult reverse(String adminEmail, Long transactionId, String reason) {
+        BankTransaction original = txns.findById(transactionId).orElseThrow(() -> ApiException.notFound("Transaction not found"));
+        ledger.lock(original);
+        Account payer = original.getFromAccount();
+        Account payee = original.getToAccount();
+        ledger.lock(payer, payee);
+        if (original.getStatus() != Status.COMPLETED || !REVERSIBLE.contains(original.getType())) {
+            throw ApiException.conflict("Only completed transfers and payments can be reversed");
+        }
+        if (payee.getAvailableBalance().compareTo(original.getAmount()) < 0) {
+            throw ApiException.conflict("The recipient's available balance (" + payee.getAvailableBalance().toPlainString()
+                    + ") is lower than the amount. Freeze the recipient and recover the funds manually.");
+        }
+        Instant now = clock.instant();
+        BankTransaction reversal = new BankTransaction(newReference(), original.getInitiatedBy(), payee, payer,
+                original.getAmount(), Type.REVERSAL, original.getCategory(),
+                "Reversal of " + original.getReference(), null, now);
+        reversal.setReversalOf(original.getId());
+        reversal.setReviewedBy(adminEmail);
+        reversal.setRiskScore(0);
+        reversal.setRiskLevel(RiskLevel.LOW);
+        txns.save(reversal);
+        ledger.post(reversal, payee, payer, now);
+        reversal.complete(now);
+        original.setStatus(Status.REVERSED);
+
+        alerts.notify(original.getInitiatedBy(), "TRANSACTION_REVERSED", Alert.Severity.INFO,
+                "Transaction " + original.getReference() + " was reversed and " + original.getAmount().toPlainString()
+                        + " returned to " + payer.getAccountNumber() + ".", reversal.getId());
+        if (payee.getUser() != null && !payee.getUser().getId().equals(original.getInitiatedBy().getId())) {
+            alerts.notify(payee.getUser(), "TRANSACTION_REVERSED", Alert.Severity.WARNING,
+                    "A payment of " + original.getAmount().toPlainString() + " you received (" + original.getReference()
+                            + ") was reversed by SecurePay. Reason: " + reason, reversal.getId());
+        }
+        audit.log(adminEmail, "TRANSACTION_REVERSED", original.getReference(),
+                "reversal=" + reversal.getReference() + " amount=" + original.getAmount() + " reason: " + reason);
+        return result(reversal, null, "Reversed. " + original.getAmount().toPlainString() + " returned to the payer.");
     }
 
     @Transactional(readOnly = true)
@@ -303,30 +463,54 @@ public class TransactionService {
                 ledgerEntries.findByTransactionIdOrderByIdAsc(t.getId()).stream().map(LedgerEntryDto::of).toList());
     }
 
+    /** Administrative report of every transaction in a date range. */
+    @Transactional(readOnly = true)
+    public String reportCsv(LocalDate from, LocalDate to) {
+        ZoneId zone = props.zone();
+        StringBuilder csv = new StringBuilder(
+                "date,reference,type,category,status,amount,from_account,to_account,initiated_by,risk_score,risk_level,failure_reason\n");
+        for (BankTransaction t : txns.findAllBetween(from.atStartOfDay(zone).toInstant(),
+                to.plusDays(1).atStartOfDay(zone).toInstant())) {
+            csv.append(LocalDateTime.ofInstant(t.getCreatedAt(), zone)).append(',')
+                    .append(t.getReference()).append(',').append(t.getType()).append(',').append(t.getCategory()).append(',')
+                    .append(t.getStatus()).append(',').append(t.getAmount().toPlainString()).append(',')
+                    .append(t.getFromAccount() == null ? "" : t.getFromAccount().getAccountNumber()).append(',')
+                    .append(t.getToAccount() == null ? "" : t.getToAccount().getAccountNumber()).append(',')
+                    .append(csvCell(t.getInitiatedBy().getEmail())).append(',')
+                    .append(t.getRiskScore() == null ? "" : t.getRiskScore()).append(',')
+                    .append(t.getRiskLevel() == null ? "" : t.getRiskLevel()).append(',')
+                    .append(csvCell(t.getFailureReason())).append('\n');
+        }
+        return csv.toString();
+    }
+
     // ------------------------------------------------------------------ pipeline
 
-    private TransactionResult process(User user, Account from, Account to, BigDecimal amount, Type type,
-                                      Category category, String description, String deviceId, String idemKey) {
-        ledger.lock(from, to);
+    private TransactionResult process(Payment p) {
+        ledger.lock(p.from(), p.to());
         Instant now = clock.instant();
-        Set<Long> mine = accountIdsOf(user.getId());
-        String device = DeviceService.normalise(deviceId);
-        BankTransaction t = new BankTransaction(newReference(), user, from, to, amount, type, category,
-                description, device, now);
+        Set<Long> mine = accountIdsOf(p.user().getId());
+        String device = DeviceService.normalise(p.deviceId());
+        BankTransaction t = new BankTransaction(newReference(), p.user(), p.from(), p.to(), p.amount(), p.type(),
+                p.category(), p.description(), device, now);
+        t.setCardId(p.card() == null ? null : p.card().getId());
+        t.setScheduledPaymentId(p.scheduleId());
+        t.setMerchantReference(p.merchantReference());
 
         // 1. Mandatory checks. These can never be overridden by a low risk score.
-        String failure = mandatoryCheck(from, to, amount, now, false);
+        String failure = mandatoryCheck(p.from(), p.to(), p.amount(), now, false, p.card());
         if (failure != null) {
             t.fail(failure);
             txns.save(t);
-            remember(user.getId(), idemKey, t, now);
-            audit.log(user.getEmail(), type + "_FAILED", t.getReference(), "amount=" + amount + " reason=" + failure);
+            remember(p.user().getId(), p.idemKey(), t, now);
+            audit.log(p.user().getEmail(), p.type() + "_FAILED", t.getReference(), "amount=" + p.amount() + " reason=" + failure);
             return result(t, mine, failure);
         }
 
         // 2. Risk assessment (rules + behaviour + optional ML). Runs before the new row is saved
         //    so the transaction never counts against itself.
-        RiskResult risk = riskEngine.assess(new RiskContext(user, from, to, amount, type, category, device, now));
+        RiskResult risk = riskEngine.assess(new RiskContext(p.user(), p.from(), p.to(), p.amount(), p.type(),
+                p.category(), device, now, mine, p.card()));
         t.setRiskScore(risk.finalScore());
         t.setRiskLevel(risk.level());
         txns.save(t);
@@ -336,35 +520,38 @@ public class TransactionService {
         // 3. Act on the decision.
         String message;
         String demoOtp = null;
-        String what = (type == Type.WITHDRAWAL ? "withdrawal" : "transfer") + " of " + amount.toPlainString()
-                + (type == Type.TRANSFER ? " to " + to.getAccountNumber() : "");
+        String what = label(p.type()) + " of " + p.amount().toPlainString()
+                + (p.type() == Type.WITHDRAWAL ? "" : " to " + p.to().getAccountNumber());
         switch (risk.decision()) {
             case APPROVE -> {
-                ledger.post(t, from, to, now);
+                ledger.post(t, p.from(), p.to(), now);
                 t.complete(now);
-                message = (type == Type.WITHDRAWAL ? "Withdrawal" : "Transfer") + " completed";
+                onCompleted(t);
+                message = capitalise(label(p.type())) + " completed";
             }
             case VERIFY -> {
-                from.hold(amount);
+                p.from().hold(p.amount());
                 String otp = String.format("%06d", random.nextInt(1_000_000));
                 t.setOtpHash(hashOtp(t.getReference(), otp));
                 t.setOtpExpiresAt(now.plus(OTP_TTL));
                 t.setStatus(Status.PENDING_VERIFICATION);
                 if (props.demoMode()) demoOtp = otp; // stands in for SMS delivery in this simulation
-                alerts.notify(user, "VERIFICATION_REQUIRED", Alert.Severity.WARNING,
+                alerts.notify(p.user(), "VERIFICATION_REQUIRED", Alert.Severity.WARNING,
                         "An unusual " + what + " needs your verification. Enter the one-time code within 5 minutes.", t.getId());
                 message = "Extra verification needed. Enter the 6-digit code to complete this transaction.";
             }
             case HOLD -> {
-                from.hold(amount);
+                p.from().hold(p.amount());
                 t.setStatus(Status.HELD);
-                alerts.notify(user, "TRANSACTION_HELD", Alert.Severity.WARNING,
+                fraudCases.openForRiskDecision(t, risk);
+                alerts.notify(p.user(), "TRANSACTION_HELD", Alert.Severity.WARNING,
                         "Your " + what + " is on hold for a security review. The money is reserved until a decision is made.", t.getId());
                 message = "Held for review by our fraud team. The funds are reserved until a decision is made.";
             }
             case DECLINE -> {
                 t.decline("Declined by risk engine (score " + risk.finalScore() + ")");
-                alerts.notify(user, "TRANSACTION_DECLINED", Alert.Severity.CRITICAL,
+                fraudCases.openForRiskDecision(t, risk);
+                alerts.notify(p.user(), "TRANSACTION_DECLINED", Alert.Severity.CRITICAL,
                         "We declined a " + what + " because it looked unsafe. If this was you, contact support; "
                                 + "if not, freeze your account now.", t.getId());
                 message = "Declined for your protection.";
@@ -372,9 +559,9 @@ public class TransactionService {
             default -> throw new IllegalStateException("Unknown decision " + risk.decision());
         }
 
-        remember(user.getId(), idemKey, t, now);
-        audit.log(user.getEmail(), type.name(), t.getReference(),
-                "amount=" + amount + " from=" + from.getAccountNumber() + " to=" + to.getAccountNumber()
+        remember(p.user().getId(), p.idemKey(), t, now);
+        audit.log(p.user().getEmail(), p.type().name(), t.getReference(),
+                "amount=" + p.amount() + " from=" + p.from().getAccountNumber() + " to=" + p.to().getAccountNumber()
                         + " status=" + t.getStatus() + " score=" + risk.finalScore());
         if (risk.level() != RiskLevel.LOW) {
             audit.log("risk-engine", "FRAUD_ALERT", t.getReference(), "score=" + risk.finalScore() + " level="
@@ -383,17 +570,32 @@ public class TransactionService {
         return new TransactionResult(TransactionDto.of(t, mine), RiskDto.of(assessment), message, demoOtp, false);
     }
 
+    /** Side effects of money actually leaving a customer account. */
+    private void onCompleted(BankTransaction t) {
+        if (RiskEngine.isOutgoing(t.getType())) budgets.afterSpend(t);
+    }
+
     /**
      * Hard rules. Returns a customer-facing reason, or null if the transaction may proceed.
      * @param holdAlreadyReleased true when re-checking a held/pending transaction whose hold was just released
      */
-    private String mandatoryCheck(Account from, Account to, BigDecimal amount, Instant now, boolean holdAlreadyReleased) {
+    private String mandatoryCheck(Account from, Account to, BigDecimal amount, Instant now, boolean holdAlreadyReleased,
+                                  Card card) {
         if (from.getStatus() != Account.Status.ACTIVE) {
             return "Your account " + from.getAccountNumber() + " is " + from.getStatus().name().toLowerCase()
                     + " and cannot send money";
         }
         if (to.getStatus() == Account.Status.CLOSED) {
             return "The recipient account is closed";
+        }
+        if (card != null) {
+            if (card.getStatus() != Card.Status.ACTIVE) return "Card ending " + card.getLast4() + " is " + card.getStatus().name().toLowerCase();
+            if (!card.isOnlineEnabled()) return "Online payments are turned off for card ending " + card.getLast4();
+            YearMonth expiry = YearMonth.of(card.getExpiryYear(), card.getExpiryMonth());
+            if (YearMonth.now(clock.withZone(props.zone())).isAfter(expiry)) return "Card ending " + card.getLast4() + " has expired";
+            if (amount.compareTo(card.getPerTxnLimit()) > 0) {
+                return "Amount exceeds the card limit of " + card.getPerTxnLimit().toPlainString();
+            }
         }
         if (from.getAvailableBalance().compareTo(amount) < 0) {
             return "Insufficient funds (available " + from.getAvailableBalance().toPlainString() + ")";
@@ -402,21 +604,36 @@ public class TransactionService {
             return null; // limits were already checked when the transaction was first submitted
         }
         Rules rules = ruleService.current();
-        Optional<FraudRule> perTxn = rules.enabled("PER_TXN_LIMIT");
-        if (perTxn.isPresent() && perTxn.get().getThreshold() != null
-                && amount.compareTo(perTxn.get().getThreshold()) > 0) {
-            return "Amount exceeds the per-transaction limit of " + perTxn.get().getThreshold().toPlainString();
+        BigDecimal perTxn = min(rules.enabled("PER_TXN_LIMIT").map(FraudRule::getThreshold).orElse(null), from.getPerTxnLimit());
+        if (perTxn != null && amount.compareTo(perTxn) > 0) {
+            return "Amount exceeds the per-transaction limit of " + perTxn.toPlainString();
         }
-        Optional<FraudRule> daily = rules.enabled("DAILY_LIMIT");
-        if (daily.isPresent() && daily.get().getThreshold() != null) {
-            Instant startOfDay = LocalDate.ofInstant(now, props.zone()).atStartOfDay(props.zone()).toInstant();
+        ZoneId zone = props.zone();
+        BigDecimal daily = min(rules.enabled("DAILY_LIMIT").map(FraudRule::getThreshold).orElse(null), from.getDailyLimit());
+        if (daily != null) {
+            Instant startOfDay = LocalDate.ofInstant(now, zone).atStartOfDay(zone).toInstant();
             BigDecimal used = txns.sumOutgoingSince(from.getId(), startOfDay, COUNTS_TOWARDS_LIMIT);
-            if (used.add(amount).compareTo(daily.get().getThreshold()) > 0) {
-                return "This would exceed your daily limit of " + daily.get().getThreshold().toPlainString()
+            if (used.add(amount).compareTo(daily) > 0) {
+                return "This would exceed the daily limit of " + daily.toPlainString()
                         + " (already used " + used.toPlainString() + " today)";
             }
         }
+        BigDecimal monthly = min(rules.enabled("MONTHLY_LIMIT").map(FraudRule::getThreshold).orElse(null), from.getMonthlyLimit());
+        if (monthly != null) {
+            Instant startOfMonth = LocalDate.ofInstant(now, zone).withDayOfMonth(1).atStartOfDay(zone).toInstant();
+            BigDecimal used = txns.sumOutgoingSince(from.getId(), startOfMonth, COUNTS_TOWARDS_LIMIT);
+            if (used.add(amount).compareTo(monthly) > 0) {
+                return "This would exceed the monthly limit of " + monthly.toPlainString()
+                        + " (already used " + used.toPlainString() + " this month)";
+            }
+        }
         return null;
+    }
+
+    private static BigDecimal min(BigDecimal bank, BigDecimal customer) {
+        if (bank == null) return customer;
+        if (customer == null) return bank;
+        return bank.min(customer);
     }
 
     // ------------------------------------------------------------------ idempotency
@@ -455,9 +672,22 @@ public class TransactionService {
     }
 
     private Account ownedAccount(Long userId, Long accountId) {
+        if (accountId == null) throw ApiException.badRequest("Choose an account");
         return accounts.findById(accountId)
                 .filter(a -> a.isOwnedBy(userId))
                 .orElseThrow(() -> ApiException.notFound("Account not found"));
+    }
+
+    private Account recipient(String accountNumber) {
+        return accounts.findByAccountNumber(accountNumber.trim().toUpperCase())
+                .filter(a -> !a.isSystemAccount())
+                .orElseThrow(() -> ApiException.notFound("Recipient account not found"));
+    }
+
+    private BankTransaction initiatedBy(Long userId, Long transactionId) {
+        return txns.findById(transactionId)
+                .filter(x -> x.getInitiatedBy().getId().equals(userId))
+                .orElseThrow(() -> ApiException.notFound("Transaction not found"));
     }
 
     private Account systemAccount() {
@@ -474,6 +704,29 @@ public class TransactionService {
                 || (t.getToAccount() != null && accountIds.contains(t.getToAccount().getId()));
     }
 
+    private static Category categoryOf(Account merchant) {
+        try {
+            return Category.valueOf(merchant.getMerchantCategory());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Category.SHOPPING;
+        }
+    }
+
+    private static String label(Type type) {
+        return switch (type) {
+            case TRANSFER -> "transfer";
+            case WITHDRAWAL -> "withdrawal";
+            case BILL_PAYMENT -> "bill payment";
+            case MERCHANT_PAYMENT -> "payment";
+            case DEPOSIT -> "deposit";
+            case REVERSAL -> "reversal";
+        };
+    }
+
+    private static String capitalise(String s) {
+        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     private String newReference() {
         return "TXN" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase();
     }
@@ -482,10 +735,10 @@ public class TransactionService {
         return s == null || s.isBlank() ? fallback : s.trim();
     }
 
-    private static String csvCell(String s) {
+    static String csvCell(String s) {
         if (s == null) return "";
         String safe = s.replace("\"", "\"\"");
-        // Prevent spreadsheet formula injection when the statement is opened in Excel.
+        // Prevent spreadsheet formula injection when the file is opened in Excel.
         if (!safe.isEmpty() && "=+-@".indexOf(safe.charAt(0)) >= 0) safe = "'" + safe;
         return "\"" + safe + "\"";
     }
