@@ -25,9 +25,9 @@ function layout(nodes) {
 }
 
 function nodeColor(n, root) {
-  if (n.accountNumber === root) return '#0f766e';
+  if (n.accountNumber === root) return '#22d3ee';
   if (n.flagged) return '#e11d48';
-  if (n.merchant) return '#0284c7';
+  if (n.merchant) return '#a78bfa';
   return '#64748b';
 }
 
@@ -79,7 +79,7 @@ export default function Network() {
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2" padded={false}>
             <div className="flex flex-wrap gap-4 px-5 pt-4 text-xs text-slate-600">
-              {[['#0f766e', 'Investigated'], ['#64748b', 'Customer'], ['#0284c7', 'Merchant'], ['#e11d48', 'High-risk / frozen']].map(([c, l]) => (
+              {[['#22d3ee', 'Investigated'], ['#64748b', 'Customer'], ['#a78bfa', 'Merchant'], ['#e11d48', 'High-risk / frozen']].map(([c, l]) => (
                 <span key={l} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: c }} />{l}</span>
               ))}
             </div>

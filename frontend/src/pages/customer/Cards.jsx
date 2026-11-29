@@ -6,8 +6,8 @@ import { useT } from '../../context/Preferences.jsx';
 import { api, money } from '../../services/api.js';
 
 const gradients = {
-  VISA: 'from-[#1e293b] via-[#0f172a] to-black',
-  RUPAY: 'from-[#0f766e] via-[#115e59] to-[#0f172a]',
+  VISA: 'from-[#1e1b4b] via-[#0f172a] to-black',
+  RUPAY: 'from-[#0e7490] via-[#083344] to-[#020617]',
   MASTERCARD: 'from-orange-600 via-rose-700 to-[#0f172a]',
 };
 

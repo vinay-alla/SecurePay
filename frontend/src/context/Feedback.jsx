@@ -56,7 +56,7 @@ function Dialog({ dialog, onClose }) {
             Cancel
           </button>
           <button ref={confirmRef} type="submit" disabled={dialog.prompt && !value.trim()}
-                  className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${dialog.danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-700 hover:bg-brand-800'}`}>
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50 ${dialog.danger ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-primary text-primary-fg hover:bg-primary-hover'}`}>
             {dialog.confirmLabel || 'Confirm'}
           </button>
         </div>

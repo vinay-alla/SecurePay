@@ -89,7 +89,7 @@ const PreferencesContext = createContext(null);
 export function PreferencesProvider({ children }) {
   const [language, setLanguageState] = useState(() => stored('securepay.lang', 'en'));
   const [theme, setThemeState] = useState(() =>
-    stored('securepay.theme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+    stored('securepay.theme', 'dark'));
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');

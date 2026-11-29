@@ -5,7 +5,7 @@ import Icon from './icons.jsx';
 
 export function Card({ title, subtitle, action, children, className = '', padded = true }) {
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-surface shadow-sm ${padded ? 'p-5' : ''} ${className}`}>
+    <section className={`cyber-card rounded-2xl border border-slate-200 bg-surface shadow-sm ${padded ? 'p-5' : ''} ${className}`}>
       {(title || action) && (
         <div className={`mb-4 flex items-start justify-between gap-3 ${padded ? '' : 'px-5 pt-5'}`}>
           <div>
@@ -25,7 +25,7 @@ export function PageHeader({ title, subtitle, action, icon }) {
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
         {icon && (
-          <span className="hidden h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 sm:flex">
+          <span className="hidden h-11 w-11 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700 shadow-[0_0_18px_-6px_var(--color-neon)] sm:flex">
             <Icon name={icon} className="h-6 w-6" />
           </span>
         )}
@@ -40,7 +40,7 @@ export function PageHeader({ title, subtitle, action, icon }) {
 }
 
 const buttonStyles = {
-  primary: 'bg-brand-700 text-white shadow-sm hover:bg-brand-800 disabled:opacity-50',
+  primary: 'bg-primary text-primary-fg font-semibold shadow-sm hover:bg-primary-hover disabled:opacity-50',
   secondary: 'border border-slate-300 bg-surface text-slate-700 hover:bg-slate-50 disabled:opacity-50',
   danger: 'bg-rose-600 text-white shadow-sm hover:bg-rose-700 disabled:opacity-50',
   ghost: 'text-brand-700 hover:bg-brand-50 disabled:opacity-50',
@@ -194,7 +194,8 @@ export function StatusBadge({ status }) {
   );
 }
 
-export const riskColors = { LOW: '#059669', MEDIUM: '#d97706', HIGH: '#ea580c', CRITICAL: '#e11d48' };
+// Bright enough to read on the dark console and still on white.
+export const riskColors = { LOW: '#10b981', MEDIUM: '#f59e0b', HIGH: '#f97316', CRITICAL: '#f43f5e' };
 
 export function RiskBadge({ level, score }) {
   if (!level) return <span className="text-xs text-slate-400">-</span>;
@@ -242,7 +243,7 @@ export function StatCard({ label, value, icon, tone = 'brand', hint, to }) {
     rose: 'bg-rose-50 text-rose-700', sky: 'bg-sky-50 text-sky-700', orange: 'bg-orange-50 text-orange-700',
   };
   return (
-    <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
+    <div className="cyber-card rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-slate-500">{label}</p>
         {icon && <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${tones[tone]}`}><Icon name={icon} className="h-4 w-4" /></span>}

@@ -151,7 +151,7 @@ function Scan() {
         <div className="relative flex aspect-square max-h-80 w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-900">
           <video ref={videoRef} className={`h-full w-full object-cover ${scanning ? '' : 'hidden'}`} muted playsInline />
           {!scanning && <Icon name="camera" className="h-12 w-12 text-slate-500" />}
-          {scanning && <div className="pointer-events-none absolute inset-10 rounded-2xl border-2 border-teal-300/80" />}
+          {scanning && <div className="pointer-events-none absolute inset-10 rounded-2xl border-2 border-cyan-300/80" />}
         </div>
         <div className="mt-4 flex gap-2">
           {!scanning ? (

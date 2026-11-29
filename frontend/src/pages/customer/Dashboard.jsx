@@ -70,7 +70,7 @@ function EmailVerification() {
 function HealthRing({ score }) {
   const r = 34;
   const c = 2 * Math.PI * r;
-  const color = score >= 80 ? '#059669' : score >= 60 ? '#0d9488' : score >= 40 ? '#d97706' : '#e11d48';
+  const color = score >= 80 ? '#059669' : score >= 60 ? '#22d3ee' : score >= 40 ? '#d97706' : '#e11d48';
   return (
     <svg viewBox="0 0 80 80" className="h-24 w-24 shrink-0" role="img" aria-label={`Health score ${score} out of 100`}>
       <circle cx="40" cy="40" r={r} fill="none" stroke="currentColor" className="text-slate-100" strokeWidth="8" />
@@ -117,14 +117,24 @@ export default function Dashboard() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0f766e] to-[#0f172a] p-6 text-white shadow-lg lg:col-span-2">
-          <div className="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/10 blur-xl" />
-          <p className="text-sm text-teal-100">{t('dash.available')}</p>
-          <p className="tabular mt-1 text-4xl font-semibold tracking-tight">{money(available)}</p>
-          {held > 0 && <p className="mt-1 text-sm text-amber-200">{money(held)} reserved for pending security checks</p>}
-          <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
-            <div><p className="text-teal-100">{t('dash.in')}</p><p className="tabular text-lg font-semibold">{money(summary.totalIn)}</p></div>
-            <div><p className="text-teal-100">{t('dash.out')}</p><p className="tabular text-lg font-semibold">{money(summary.totalOut)}</p></div>
+        <div className="hud grid-overlay relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-[#040b14] p-6 text-white shadow-[0_0_40px_-16px_rgb(34_211_238/0.7)] lg:col-span-2">
+          <div className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-cyan-500/20 blur-3xl" />
+          <div className="relative flex flex-wrap items-start justify-between gap-3">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-300">{t('dash.available')}</p>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[10px] text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse-dot" />
+              {accounts.some((a) => a.status === 'FROZEN') ? 'ACCOUNT LOCKED' : 'PROTECTION ACTIVE'}
+            </span>
+          </div>
+          <p className="tabular relative mt-1 text-4xl font-semibold tracking-tight neon-text">{money(available)}</p>
+          {held > 0 && <p className="relative mt-1 font-mono text-xs text-amber-300">{money(held)} reserved · pending security checks</p>}
+          <div className="relative mt-6 grid grid-cols-3 gap-4 text-sm">
+            <div><p className="text-xs text-cyan-200/70">{t('dash.in')}</p><p className="tabular text-lg font-semibold">{money(summary.totalIn)}</p></div>
+            <div><p className="text-xs text-cyan-200/70">{t('dash.out')}</p><p className="tabular text-lg font-semibold">{money(summary.totalOut)}</p></div>
+            <div>
+              <p className="text-xs text-cyan-200/70">Checks pending</p>
+              <p className={`tabular text-lg font-semibold ${pending.length ? 'text-amber-300' : 'text-emerald-300'}`}>{pending.length}</p>
+            </div>
           </div>
         </div>
         <Card title={t('dash.health')} subtitle={health.rating}>
@@ -162,8 +172,8 @@ export default function Dashboard() {
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }} interval="preserveStartEnd" minTickGap={20} />
                 <YAxis tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }} width={60} tickFormatter={(v) => `₹${v >= 1000 ? `${v / 1000}k` : v}`} />
                 <Tooltip formatter={(v) => money(v)} contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-slate-200)', borderRadius: 8 }} />
-                <Bar dataKey="In" fill="#0d9488" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="Out" fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="In" fill="#22d3ee" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Out" fill="#a78bfa" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

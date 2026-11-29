@@ -57,14 +57,18 @@ export function Logo({ className = '' }) {
       <svg viewBox="0 0 32 32" className="h-8 w-8" aria-hidden="true">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#14b8a6" />
-            <stop offset="1" stopColor="#0f766e" />
+            <stop offset="0" stopColor="#22d3ee" />
+            <stop offset="1" stopColor="#22c55e" />
           </linearGradient>
         </defs>
         <path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill={`url(#${gradientId})`} />
-        <path d="m11 16 3.5 3.5L21.5 12" stroke="#fff" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="11" y="13.5" width="10" height="8" rx="1.5" fill="#03141b" />
+        <path d="M13 13.5v-2a3 3 0 0 1 6 0v2" stroke="#03141b" strokeWidth="2" fill="none" />
+        <circle cx="16" cy="17.5" r="1.3" fill="#22d3ee" />
       </svg>
-      <span className="text-lg tracking-tight">SecurePay</span>
+      <span className="text-lg tracking-tight">
+        Secure<span className="text-neon">Pay</span>
+      </span>
     </span>
   );
 }
@@ -108,7 +112,7 @@ function UserMenu({ admin }) {
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu"
               className="flex items-center gap-2 rounded-lg p-1 pr-2 hover:bg-slate-100">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">{initials}</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-primary-fg">{initials}</span>
         <span className="hidden max-w-32 truncate text-sm font-medium text-slate-700 md:inline">{user?.fullName}</span>
       </button>
       {open && (
@@ -154,8 +158,10 @@ export default function Layout({ admin = false }) {
   }, [open]);
 
   const linkClass = ({ isActive }) =>
-    `group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-      isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+    `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+      isActive
+        ? 'bg-brand-50 text-brand-800 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-neon before:shadow-[0_0_8px_var(--color-neon)]'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
     }`;
 
   const sidebar = (
@@ -185,9 +191,15 @@ export default function Layout({ admin = false }) {
         Skip to content
       </a>
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-surface md:flex">
-        <div className="px-6 py-5"><Logo /></div>
-        {admin && <p className="mx-6 mb-3 rounded-md bg-violet-50 px-2 py-1 text-center text-xs font-semibold text-violet-700">Fraud operations</p>}
+        <div className="px-6 pt-5 pb-1"><Logo /></div>
+        <p className="mb-4 px-6 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+          {admin ? '// security operations' : '// protected banking'}
+        </p>
         {sidebar}
+        <div className="border-t border-slate-200 px-6 py-3 font-mono text-[10px] text-slate-400">
+          <p className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-secure animate-pulse-dot" /> ENGINE ONLINE</p>
+          <p className="mt-0.5">rules · behaviour · ml</p>
+        </div>
       </aside>
 
       {open && (
@@ -210,7 +222,11 @@ export default function Layout({ admin = false }) {
               <Icon name="menu" />
             </button>
             <span className="md:hidden"><Logo /></span>
-            <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 md:inline-flex">
+            <span className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 md:inline-flex"
+                  title="Your session is signed and checked on every request">
+              <span className="h-1.5 w-1.5 rounded-full bg-secure animate-pulse-dot" /> SECURE SESSION
+            </span>
+            <span className="hidden items-center gap-1.5 font-mono text-[11px] text-slate-400 lg:inline-flex">
               <Icon name="info" className="h-3.5 w-3.5" /> {t('top.simulation')}
             </span>
           </div>

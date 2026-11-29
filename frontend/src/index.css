@@ -1,18 +1,35 @@
 @import "tailwindcss";
 
+/*
+ * SecurePay "security operations centre" theme.
+ * Neon cyan is the primary accent, green means secure/approved, monospace is used for figures and IDs.
+ * Dark is the default; light mode is a cool cyan variant built from the same tokens.
+ */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Telugu", "Noto Sans Devanagari", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
   --color-surface: #ffffff;
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #134e4a;
+  --color-primary: #0e7490;
+  --color-primary-hover: #155e75;
+  --color-primary-fg: #ffffff;
+  --color-neon: #0891b2;
+  --color-secure: #059669;
+
+  --color-brand-50: #ecfeff;
+  --color-brand-100: #cffafe;
+  --color-brand-200: #a5f3fc;
+  --color-brand-500: #06b6d4;
+  --color-brand-600: #0891b2;
+  --color-brand-700: #0e7490;
+  --color-brand-800: #155e75;
+  --color-brand-900: #164e63;
+
   --animate-in: fade-in 160ms ease-out;
   --animate-slide: slide-up 200ms ease-out;
+  --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+  --animate-sweep: sweep 4s linear infinite;
+  --animate-blink: blink 1.1s steps(1) infinite;
 }
 
 @keyframes fade-in {
@@ -25,51 +42,72 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/*
- * Dark mode: instead of adding dark: variants to every class, the colour tokens themselves are remapped.
- * Neutral (slate) shades are mirrored, and the pale tints used for badges and notices become deep tints.
- */
+@keyframes pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(34 197 94 / 0.6); }
+  50% { box-shadow: 0 0 0 5px rgb(34 197 94 / 0); }
+}
+
+@keyframes sweep {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
 .dark {
   color-scheme: dark;
-  --color-surface: #111a2e;
-  --color-slate-50: #0b1220;
-  --color-slate-100: #18233a;
-  --color-slate-200: #243149;
-  --color-slate-300: #34435f;
-  --color-slate-400: #6b7a94;
-  --color-slate-500: #94a3b8;
-  --color-slate-600: #b6c2d4;
-  --color-slate-700: #cfd8e5;
-  --color-slate-800: #e2e8f0;
-  --color-slate-900: #f1f5f9;
+  --color-surface: #0b1322;
+  --color-primary: #22d3ee;
+  --color-primary-hover: #67e8f9;
+  --color-primary-fg: #03141b;
+  --color-neon: #22d3ee;
+  --color-secure: #4ade80;
 
-  --color-brand-50: #0f2e2c;
-  --color-brand-100: #134e4a;
-  --color-brand-200: #115e59;
-  --color-brand-800: #5eead4;
-  --color-brand-900: #99f6e4;
+  /* Neutrals mirrored onto a deep blue-black. */
+  --color-slate-50: #050a14;
+  --color-slate-100: #101b2e;
+  --color-slate-200: #1a2a42;
+  --color-slate-300: #2a3d5c;
+  --color-slate-400: #5f7394;
+  --color-slate-500: #8aa0bd;
+  --color-slate-600: #a9bbd3;
+  --color-slate-700: #c8d6e8;
+  --color-slate-800: #e0e9f5;
+  --color-slate-900: #f2f7fd;
 
-  --color-emerald-50: #0c2a20;
-  --color-emerald-200: #166534;
-  --color-emerald-700: #6ee7b7;
-  --color-emerald-800: #a7f3d0;
-  --color-amber-50: #2e2209;
-  --color-amber-200: #78530f;
+  /* Brand tints become deep cyan; brand text shades become bright neon. */
+  --color-brand-50: #072a35;
+  --color-brand-100: #0a3b4a;
+  --color-brand-200: #0e5266;
+  --color-brand-500: #22d3ee;
+  --color-brand-600: #22d3ee;
+  --color-brand-700: #22d3ee;
+  --color-brand-800: #67e8f9;
+  --color-brand-900: #a5f3fc;
+
+  --color-emerald-50: #072a1a;
+  --color-emerald-200: #14532d;
+  --color-emerald-700: #4ade80;
+  --color-emerald-800: #86efac;
+  --color-amber-50: #2c2006;
+  --color-amber-200: #713f12;
   --color-amber-700: #fcd34d;
   --color-amber-800: #fde68a;
   --color-amber-900: #fef3c7;
-  --color-rose-50: #33121a;
+  --color-rose-50: #330d18;
   --color-rose-200: #881337;
-  --color-rose-700: #fda4af;
+  --color-rose-700: #fb7185;
   --color-rose-800: #fecdd3;
-  --color-sky-50: #0c2236;
+  --color-sky-50: #071f33;
   --color-sky-200: #075985;
   --color-sky-700: #7dd3fc;
   --color-sky-800: #bae6fd;
-  --color-orange-50: #33190a;
+  --color-orange-50: #33170a;
   --color-orange-200: #9a3412;
-  --color-orange-700: #fdba74;
-  --color-violet-50: #1e1638;
+  --color-orange-700: #fb923c;
+  --color-violet-50: #1a1336;
+  --color-violet-200: #4c1d95;
   --color-violet-700: #c4b5fd;
 }
 
@@ -83,19 +121,86 @@ body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
 
-.tabular {
+/* Faint grid and a cyan glow behind everything in dark mode: the "console" backdrop. */
+.dark body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(34 211 238 / 0.10), transparent 70%),
+    linear-gradient(rgb(34 211 238 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(34 211 238 / 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+  background-attachment: fixed;
+}
+
+/* Figures, account numbers and references read like terminal output. */
+.tabular,
+.font-mono {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Cards get a thin neon edge in dark mode. */
+.dark .cyber-card {
+  border-color: rgb(34 211 238 / 0.14);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 12px 32px -18px rgb(0 0 0 / 0.8);
+}
+
+/* HUD corner brackets for hero panels. */
+.hud {
+  position: relative;
+}
+.hud::before,
+.hud::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: rgb(34 211 238 / 0.7);
+  pointer-events: none;
+}
+.hud::before {
+  top: 8px;
+  left: 8px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+}
+.hud::after {
+  bottom: 8px;
+  right: 8px;
+  border-bottom: 2px solid;
+  border-right: 2px solid;
+}
+
+/* Grid overlay for dark hero panels (works in both themes because the panels are always dark). */
+.grid-overlay {
+  background-image:
+    linear-gradient(rgb(34 211 238 / 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(34 211 238 / 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.neon-text {
+  text-shadow: 0 0 18px rgb(34 211 238 / 0.45);
+}
+
+.glow {
+  box-shadow: 0 0 0 1px rgb(34 211 238 / 0.35), 0 0 24px -4px rgb(34 211 238 / 0.45);
 }
 
 /* Visible keyboard focus everywhere, without outlines on mouse clicks. */
 :focus-visible {
-  outline: 2px solid var(--color-brand-600);
+  outline: 2px solid var(--color-neon);
   outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(34 211 238 / 0.3);
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

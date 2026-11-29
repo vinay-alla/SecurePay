@@ -42,7 +42,7 @@ function RuleRow({ rule, onSaved }) {
                onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />
       </td>
       <td className="px-2 py-3">
-        <input type="checkbox" className="mt-2 h-4 w-4 accent-teal-700" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
+        <input type="checkbox" className="mt-2 h-4 w-4 accent-cyan-500" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
       </td>
       <td className="px-5 py-3 text-right">
         <Button variant={dirty ? 'primary' : 'secondary'} disabled={!dirty} onClick={save}>Save</Button>

@@ -44,7 +44,7 @@ function Assistant() {
       <div className="h-80 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-live="polite">
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.from === 'me' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${m.from === 'me' ? 'rounded-br-sm bg-brand-700 text-white' : 'rounded-bl-sm border border-slate-200 bg-surface text-slate-800'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${m.from === 'me' ? 'rounded-br-sm bg-primary text-primary-fg' : 'rounded-bl-sm border border-slate-200 bg-surface text-slate-800'}`}>
               {m.text}
               {m.ticket && <p className="mt-1 text-xs text-slate-500">Need a person? Open the Tickets tab.</p>}
             </div>

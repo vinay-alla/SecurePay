@@ -97,8 +97,8 @@ export default function Planning() {
                 <YAxis tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }} width={60} tickFormatter={(v) => `₹${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`} />
                 <Tooltip formatter={(v) => money(v)} contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-slate-200)', borderRadius: 8 }} />
                 <Legend />
-                <Bar dataKey="In" fill="#0d9488" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Out" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="In" fill="#22d3ee" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Out" fill="#a78bfa" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

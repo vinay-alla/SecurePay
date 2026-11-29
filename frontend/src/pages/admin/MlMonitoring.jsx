@@ -46,9 +46,9 @@ export default function MlMonitoring() {
                   <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: 'var(--color-slate-500)' }} />
                   <Tooltip formatter={(v) => pct(v)} contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-slate-200)', borderRadius: 8 }} />
                   <Legend />
-                  <Bar dataKey="Precision" fill="#0d9488" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Recall" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="PR-AUC" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Precision" fill="#22d3ee" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Recall" fill="#4ade80" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="PR-AUC" fill="#a78bfa" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
