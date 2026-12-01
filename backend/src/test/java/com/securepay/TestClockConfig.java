@@ -14,6 +14,11 @@ import java.time.ZonedDateTime;
 @TestConfiguration
 public class TestClockConfig {
 
+    /** Tests use a throwaway in-memory database, never the developer's saved one in backend/data. */
+    public static final String IN_MEMORY_DB =
+            "spring.datasource.url=jdbc:h2:mem:securepay-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;"
+                    + "DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
+
     @Bean
     @Primary
     public Clock testClock() {

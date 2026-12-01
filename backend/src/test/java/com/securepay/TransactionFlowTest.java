@@ -26,7 +26,7 @@ import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "securepay.scheduler.enabled=false")
+@SpringBootTest(properties = {"securepay.scheduler.enabled=false", TestClockConfig.IN_MEMORY_DB})
 @Import(TestClockConfig.class)
 class TransactionFlowTest {
 

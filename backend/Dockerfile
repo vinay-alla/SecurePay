@@ -7,7 +7,9 @@ RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system securepay
+# curl is used by the docker-compose health check.
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system securepay
 USER securepay
 COPY --from=build /app/target/securepay-backend-*.jar app.jar
 EXPOSE 8080

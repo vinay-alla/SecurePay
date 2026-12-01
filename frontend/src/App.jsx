@@ -1,34 +1,45 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
+import { Loading } from './components/ui.jsx';
 import Landing from './pages/Landing.jsx';
 import { ForgotPassword, Login, Register } from './pages/Auth.jsx';
+// The screens people open most are bundled up front; everything else (and the whole admin portal)
+// is loaded on demand, so customers never download the fraud-operations code.
 import Dashboard from './pages/customer/Dashboard.jsx';
-import Accounts from './pages/customer/Accounts.jsx';
 import Pay from './pages/customer/Pay.jsx';
-import People, { PersonThread } from './pages/customer/People.jsx';
-import Requests from './pages/customer/Requests.jsx';
-import Payments from './pages/customer/Payments.jsx';
-import QrPay from './pages/customer/QrPay.jsx';
-import Cards from './pages/customer/Cards.jsx';
-import Schedules from './pages/customer/Schedules.jsx';
-import Beneficiaries from './pages/customer/Beneficiaries.jsx';
-import Transactions, { TransactionDetail } from './pages/customer/Transactions.jsx';
-import Planning from './pages/customer/Planning.jsx';
-import Notifications from './pages/customer/Notifications.jsx';
-import Support from './pages/customer/Support.jsx';
-import Security from './pages/customer/Security.jsx';
-import AdminOverview from './pages/admin/Overview.jsx';
-import ReviewQueue from './pages/admin/ReviewQueue.jsx';
-import Cases, { CaseDetail } from './pages/admin/Cases.jsx';
-import SupportDesk from './pages/admin/SupportDesk.jsx';
-import AdminTransactions from './pages/admin/AdminTransactions.jsx';
-import Customers from './pages/admin/Customers.jsx';
-import Network from './pages/admin/Network.jsx';
-import MlMonitoring from './pages/admin/MlMonitoring.jsx';
-import SimulationLab from './pages/admin/SimulationLab.jsx';
-import Rules from './pages/admin/Rules.jsx';
-import AuditLog from './pages/admin/AuditLog.jsx';
+
+const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+
+const Accounts = lazy(() => import('./pages/customer/Accounts.jsx'));
+const People = lazy(() => import('./pages/customer/People.jsx'));
+const PersonThread = named(() => import('./pages/customer/People.jsx'), 'PersonThread');
+const Requests = lazy(() => import('./pages/customer/Requests.jsx'));
+const Payments = lazy(() => import('./pages/customer/Payments.jsx'));
+const QrPay = lazy(() => import('./pages/customer/QrPay.jsx'));
+const Cards = lazy(() => import('./pages/customer/Cards.jsx'));
+const Schedules = lazy(() => import('./pages/customer/Schedules.jsx'));
+const Beneficiaries = lazy(() => import('./pages/customer/Beneficiaries.jsx'));
+const Transactions = lazy(() => import('./pages/customer/Transactions.jsx'));
+const TransactionDetail = named(() => import('./pages/customer/Transactions.jsx'), 'TransactionDetail');
+const Planning = lazy(() => import('./pages/customer/Planning.jsx'));
+const Notifications = lazy(() => import('./pages/customer/Notifications.jsx'));
+const Support = lazy(() => import('./pages/customer/Support.jsx'));
+const Security = lazy(() => import('./pages/customer/Security.jsx'));
+
+const AdminOverview = lazy(() => import('./pages/admin/Overview.jsx'));
+const ReviewQueue = lazy(() => import('./pages/admin/ReviewQueue.jsx'));
+const Cases = lazy(() => import('./pages/admin/Cases.jsx'));
+const CaseDetail = named(() => import('./pages/admin/Cases.jsx'), 'CaseDetail');
+const SupportDesk = lazy(() => import('./pages/admin/SupportDesk.jsx'));
+const AdminTransactions = lazy(() => import('./pages/admin/AdminTransactions.jsx'));
+const Customers = lazy(() => import('./pages/admin/Customers.jsx'));
+const Network = lazy(() => import('./pages/admin/Network.jsx'));
+const MlMonitoring = lazy(() => import('./pages/admin/MlMonitoring.jsx'));
+const SimulationLab = lazy(() => import('./pages/admin/SimulationLab.jsx'));
+const Rules = lazy(() => import('./pages/admin/Rules.jsx'));
+const AuditLog = lazy(() => import('./pages/admin/AuditLog.jsx'));
 
 /** Old "Send money" links (and QR codes) keep working: they open the Pay screen with the same details. */
 function SendRedirect() {
@@ -44,6 +55,9 @@ function RequireRole({ admin, children }) {
   return children;
 }
 
+/** Wraps a lazily loaded page so only the content area shows a skeleton while it downloads. */
+const page = (el) => <Suspense fallback={<Loading rows={5} />}>{el}</Suspense>;
+
 export default function App() {
   return (
     <Routes>
@@ -54,38 +68,38 @@ export default function App() {
 
       <Route path="/app" element={<RequireRole><Layout /></RequireRole>}>
         <Route index element={<Dashboard />} />
-        <Route path="accounts" element={<Accounts />} />
         <Route path="pay" element={<Pay />} />
         <Route path="send" element={<SendRedirect />} />
-        <Route path="people" element={<People />} />
-        <Route path="people/:id" element={<PersonThread />} />
-        <Route path="requests" element={<Requests />} />
-        <Route path="payments" element={<Payments />} />
-        <Route path="qr" element={<QrPay />} />
-        <Route path="cards" element={<Cards />} />
-        <Route path="schedules" element={<Schedules />} />
-        <Route path="beneficiaries" element={<Beneficiaries />} />
-        <Route path="transactions" element={<Transactions />} />
-        <Route path="transactions/:id" element={<TransactionDetail />} />
-        <Route path="planning" element={<Planning />} />
-        <Route path="notifications" element={<Notifications />} />
-        <Route path="support" element={<Support />} />
-        <Route path="security" element={<Security />} />
+        <Route path="accounts" element={page(<Accounts />)} />
+        <Route path="people" element={page(<People />)} />
+        <Route path="people/:id" element={page(<PersonThread />)} />
+        <Route path="requests" element={page(<Requests />)} />
+        <Route path="payments" element={page(<Payments />)} />
+        <Route path="qr" element={page(<QrPay />)} />
+        <Route path="cards" element={page(<Cards />)} />
+        <Route path="schedules" element={page(<Schedules />)} />
+        <Route path="beneficiaries" element={page(<Beneficiaries />)} />
+        <Route path="transactions" element={page(<Transactions />)} />
+        <Route path="transactions/:id" element={page(<TransactionDetail />)} />
+        <Route path="planning" element={page(<Planning />)} />
+        <Route path="notifications" element={page(<Notifications />)} />
+        <Route path="support" element={page(<Support />)} />
+        <Route path="security" element={page(<Security />)} />
       </Route>
 
       <Route path="/admin" element={<RequireRole admin><Layout admin /></RequireRole>}>
-        <Route index element={<AdminOverview />} />
-        <Route path="review" element={<ReviewQueue />} />
-        <Route path="cases" element={<Cases />} />
-        <Route path="cases/:id" element={<CaseDetail />} />
-        <Route path="support" element={<SupportDesk />} />
-        <Route path="transactions" element={<AdminTransactions />} />
-        <Route path="customers" element={<Customers />} />
-        <Route path="network" element={<Network />} />
-        <Route path="ml" element={<MlMonitoring />} />
-        <Route path="lab" element={<SimulationLab />} />
-        <Route path="rules" element={<Rules />} />
-        <Route path="audit" element={<AuditLog />} />
+        <Route index element={page(<AdminOverview />)} />
+        <Route path="review" element={page(<ReviewQueue />)} />
+        <Route path="cases" element={page(<Cases />)} />
+        <Route path="cases/:id" element={page(<CaseDetail />)} />
+        <Route path="support" element={page(<SupportDesk />)} />
+        <Route path="transactions" element={page(<AdminTransactions />)} />
+        <Route path="customers" element={page(<Customers />)} />
+        <Route path="network" element={page(<Network />)} />
+        <Route path="ml" element={page(<MlMonitoring />)} />
+        <Route path="lab" element={page(<SimulationLab />)} />
+        <Route path="rules" element={page(<Rules />)} />
+        <Route path="audit" element={page(<AuditLog />)} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

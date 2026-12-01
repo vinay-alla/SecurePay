@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // The test clock never moves, so the per-minute auth rate limit is raised to avoid counting every test together.
-@SpringBootTest(properties = {"securepay.scheduler.enabled=false", "securepay.security.login-requests-per-minute=1000"})
+@SpringBootTest(properties = {"securepay.scheduler.enabled=false", "securepay.security.login-requests-per-minute=1000", TestClockConfig.IN_MEMORY_DB})
 @AutoConfigureMockMvc
 @Import(TestClockConfig.class)
 class SecurityApiTest {

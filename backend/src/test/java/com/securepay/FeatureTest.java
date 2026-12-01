@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Covers the version-2 features end to end through the service layer, against the real database. */
-@SpringBootTest(properties = "securepay.scheduler.enabled=false")
+@SpringBootTest(properties = {"securepay.scheduler.enabled=false", TestClockConfig.IN_MEMORY_DB})
 @Import(TestClockConfig.class)
 class FeatureTest {
 

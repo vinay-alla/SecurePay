@@ -111,6 +111,27 @@ check fails (status FAILED); 400 validation; 404 not found or not yours.
 | GET | `/admin/ml`, `/admin/health`, `/admin/analysts` | ML monitoring, system health, analyst list |
 | POST | `/admin/simulations/{scenario}` | NORMAL_SPENDING, LARGE_NEW_RECIPIENT, VELOCITY_BURST, ACCOUNT_TAKEOVER, ROUND_TRIPPING |
 
+## Payment app (`/pay`)
+
+Outgoing payments need the payment PIN: in the body for `/pay` endpoints, or the `X-Payment-Pin` header for the
+classic endpoints (transfer, withdraw, bill, merchant) once a PIN is set. 3 wrong PINs lock payments for 30
+minutes (HTTP 423); no PIN set gives HTTP 428.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/pay/profile` | Pay ID, phone, PIN set?, receiving account, QR payload |
+| PUT | `/pay/pin` | `{pin, password}`: set or change the PIN (rejects easy PINs) |
+| PUT | `/pay/primary-account` | `{accountId}`: where money sent to your Pay ID lands |
+| POST | `/pay/balance` | `{pin}`: balances, after the PIN |
+| GET | `/pay/resolve?to=` | Pay ID, 10-digit mobile or account number → verified payee with `warningLevel` (NONE/CAUTION/DANGER) and `warnings` |
+| POST | `/pay` | `{to, amount, note?, fromAccountId?, cardId?, pin}` + Idempotency-Key |
+| GET / POST | `/pay/requests` | List incoming/outgoing; `{from, amount, note?}` creates a money request |
+| POST | `/pay/requests/{id}/pay` | `{pin, fromAccountId?}` + Idempotency-Key (risk engine knows it is a request) |
+| POST | `/pay/requests/{id}/decline`, `/cancel` | |
+| GET | `/pay/contacts`, `/pay/contacts/{userId}` | Contacts, and the chat-style thread with one person |
+| POST / DELETE | `/pay/contacts/{userId}/block` | Block or unblock |
+| POST | `/pay/contacts/{userId}/report` | `{reason, details?}`: report a scammer (blocks, warns others, opens a case) |
+
 ## ML service (Python, port 8000)
 
 | Method | Path | Notes |

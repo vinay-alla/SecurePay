@@ -20,6 +20,11 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      # /actuator/health/readiness only reports UP after startup work (including demo seeding) has finished.
+      probes:
+        enabled: true
 
 springdoc:
   swagger-ui:
@@ -58,7 +63,8 @@ spring:
     activate:
       on-profile: dev
   datasource:
-    url: jdbc:h2:mem:securepay;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
+    # Saved to backend/data/ so accounts and payments survive restarts. Delete that folder for a fresh start.
+    url: jdbc:h2:file:${SECUREPAY_DB_FILE:./data/securepay};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;LOCK_TIMEOUT=10000
     username: sa
     password: ""
   h2:

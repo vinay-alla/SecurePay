@@ -48,13 +48,16 @@ public class DataSeeder implements ApplicationRunner {
     private final com.securepay.service.PayService payService;
     private final com.securepay.repository.PayeeReportRepository payeeReports;
     private final com.securepay.repository.PaymentRequestRepository paymentRequests;
+    private final com.securepay.service.FraudCaseService fraudCases;
 
     public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
                       PasswordEncoder encoder, SecurePayProperties props, Clock clock,
                       com.securepay.service.PayService payService,
                       com.securepay.repository.PayeeReportRepository payeeReports,
-                      com.securepay.repository.PaymentRequestRepository paymentRequests) {
+                      com.securepay.repository.PaymentRequestRepository paymentRequests,
+                      com.securepay.service.FraudCaseService fraudCases) {
+        this.fraudCases = fraudCases;
         this.payService = payService;
         this.payeeReports = payeeReports;
         this.paymentRequests = paymentRequests;
@@ -160,6 +163,9 @@ public class DataSeeder implements ApplicationRunner {
                 "Asked for a processing fee to release a prize", now.minus(Duration.ofDays(2))));
         payeeReports.save(new PayeeReport(meera.getId(), scammer.getId(), PayeeReport.Reason.IMPERSONATION,
                 "Pretended to be bank support", now.minus(Duration.ofDays(1))));
+        // Same path as a real report, so the admin portal has a payee-report case to investigate.
+        fraudCases.openForPayeeReport(ravi, scammer, "SCAM", "Asked for a processing fee to release a prize", 1);
+        fraudCases.openForPayeeReport(meera, scammer, "IMPERSONATION", "Pretended to be bank support", 2);
         paymentRequests.save(new PaymentRequest(scammer, demo, new BigDecimal("499.00"),
                 "Processing fee to claim your Rs 25,000 prize", now.minus(Duration.ofHours(2)), now.plus(Duration.ofDays(5))));
         paymentRequests.save(new PaymentRequest(ravi, demo, new BigDecimal("350.00"),

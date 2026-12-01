@@ -35,6 +35,11 @@ New columns: `users.token_version / two_factor_enabled / email_verified / phone 
 `accounts.per_txn_limit / daily_limit / monthly_limit / merchant_category`,
 `transactions.card_id / scheduled_payment_id / reversal_of / merchant_reference`, `alerts.channels`.
 
+Added in `V4__payment_app.sql`: `users.pay_id` (unique), `pin_hash`, `pin_failed_attempts`, `pin_locked_until`,
+`primary_account_id`, a unique index on `users.phone`, and the tables `payment_requests` (money requests),
+`blocked_contacts` and `payee_reports` (one report per reporter per payee; the count feeds the REPORTED_PAYEE
+fraud rule).
+
 Roles are stored as a column on `users` (CUSTOMER/ADMIN) rather than separate `roles`/`user_roles` tables,
 because each user has exactly one role in this system. Split it out if users ever need several roles.
 

@@ -1,0 +1,20 @@
+{
+  "name": "SecurePay",
+  "short_name": "SecurePay",
+  "description": "Pay anyone, with fraud checks on every payment. Simulation: all money is virtual.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f6fb",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scan & pay", "url": "/app/qr" },
+    { "name": "Pay someone", "url": "/app/pay" },
+    { "name": "Requests", "url": "/app/requests" }
+  ]
+}

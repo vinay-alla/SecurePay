@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The payment-app layer: Pay IDs, PIN, payee lookup, requests, contacts, blocking and scam reports. */
-@SpringBootTest(properties = "securepay.scheduler.enabled=false")
+@SpringBootTest(properties = {"securepay.scheduler.enabled=false", TestClockConfig.IN_MEMORY_DB})
 @Import(TestClockConfig.class)
 class PaymentAppTest {
 

@@ -38,11 +38,17 @@ services:
         condition: service_started
     ports:
       - "8080:8080"
+    healthcheck:
+      # Readiness turns UP only after startup work (migrations, seeding) has finished.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      retries: 30
 
   frontend:
     build: ./frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "5173:80"
 

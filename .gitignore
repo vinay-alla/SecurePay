@@ -26,3 +26,6 @@ ml-service/models/*.joblib
 *.iml
 .DS_Store
 Thumbs.db
+
+# Local H2 database (dev profile)
+backend/data/
