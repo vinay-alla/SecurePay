@@ -26,6 +26,12 @@ def load_model() -> dict | None:
     global _model
     path = MODELS_DIR / "fraud_model.joblib"
     _model = joblib.load(path) if path.exists() else None
+    if _model is not None:
+        # Training used every core (n_jobs=-1); for one row at a time, spinning up a thread pool per request
+        # costs more than the prediction itself, so serve on a single thread.
+        clf = _model["pipeline"].named_steps.get("clf")
+        if hasattr(clf, "n_jobs"):
+            clf.n_jobs = 1
     return _model
 
 

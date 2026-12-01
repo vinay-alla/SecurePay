@@ -163,6 +163,7 @@ export default function Pay() {
     try {
       const res = await requestPin({
         amount, payee: payee.name,
+        warning: payee.warningLevel === 'DANGER' ? payee.warnings?.[0] : null,
         onPin: (pin) => api('/pay', { method: 'POST', idempotencyKey: idemKey.current,
           body: { to: payee.target, amount, note: note || null, fromAccountId: fromAccountId ? Number(fromAccountId) : null, pin } }),
       });

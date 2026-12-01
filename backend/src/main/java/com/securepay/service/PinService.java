@@ -22,6 +22,7 @@ import java.util.Set;
 public class PinService {
 
     public static final String HEADER = "X-Payment-Pin";
+    private static final int PIN_COST = 10;
     private static final int MAX_ATTEMPTS = 3;
     private static final Duration LOCKOUT = Duration.ofMinutes(30);
     private static final Set<String> TOO_EASY = Set.of("1234", "12345", "123456", "4321", "654321", "1212", "2580", "0852");
@@ -32,9 +33,12 @@ public class PinService {
     private final AuditService audit;
     private final Clock clock;
 
-    public PinService(UserRepository users, PasswordEncoder encoder, AlertService alerts, AuditService audit, Clock clock) {
+    public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock) {
         this.users = users;
-        this.encoder = encoder;
+        // PINs use BCrypt cost 10 (passwords use 12). A PIN has at most a million values, so its real
+        // protection is the 3-attempt lockout; cost 12 would add ~200 ms to every payment for little gain.
+        // Hashes made at cost 12 still verify, because BCrypt stores the cost inside the hash.
+        this.encoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(PIN_COST);
         this.alerts = alerts;
         this.audit = audit;
         this.clock = clock;
@@ -92,6 +96,10 @@ public class PinService {
             throw ApiException.badRequest("Wrong PIN. " + (MAX_ATTEMPTS - attempts) + " attempt(s) left.");
         }
         user.setPinFailedAttempts(0);
+        // Re-hash PINs stored with an older cost setting, now that the customer has typed the right one.
+        if (!user.getPinHash().startsWith("$2a$" + PIN_COST + "$")) {
+            user.setPinHash(encoder.encode(pin.trim()));
+        }
     }
 
     /** For the classic banking endpoints: once a customer has a PIN, every outgoing payment needs it. */

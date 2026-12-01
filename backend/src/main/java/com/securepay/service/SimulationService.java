@@ -96,10 +96,12 @@ public class SimulationService {
                 explanation = "Money sent A -> B -> C and straight back to A within a day, a layering pattern.";
                 deposit(friend, "50000.00");
                 deposit(stranger, "50000.00");
-                steps.add(pay(victim, friend, "20000.00", TRUSTED, "A sends 20,000 to B"));
-                steps.add(pay(friend, stranger, "19500.00", TRUSTED, "B forwards 19,500 to C"));
-                steps.add(pay(stranger, victim, "19000.00", TRUSTED, "C returns 19,000 to A"));
-                steps.add(pay(victim, stranger, "18000.00", TRUSTED, "A pays C again (money came back via C)"));
+                // The launderer controls all three accounts, so they pass any OTP step (e.g. at night, when
+                // the unusual-hour rule asks for one). Without this the money never moves and no loop forms.
+                steps.add(pay(victim, friend, "20000.00", TRUSTED, "A sends 20,000 to B", true));
+                steps.add(pay(friend, stranger, "19500.00", TRUSTED, "B forwards 19,500 to C", true));
+                steps.add(pay(stranger, victim, "19000.00", TRUSTED, "C returns 19,000 to A", true));
+                steps.add(pay(victim, stranger, "18000.00", TRUSTED, "A pays C again (money came back via C)", true));
             }
             default -> throw new IllegalStateException("Unknown scenario");
         }
@@ -115,10 +117,21 @@ public class SimulationService {
     }
 
     private Step pay(Account from, Account to, String amount, String device, String description) {
-        TransactionResult r = transactions.transfer(from.getUser().getId(), device, UUID.randomUUID().toString(),
+        return pay(from, to, amount, device, description, false);
+    }
+
+    /** With {@code passOtp}, an OTP step is completed the way the account owner would (needs demo mode for the code). */
+    private Step pay(Account from, Account to, String amount, String device, String description, boolean passOtp) {
+        Long userId = from.getUser().getId();
+        TransactionResult r = transactions.transfer(userId, device, UUID.randomUUID().toString(),
                 new TransferRequest(from.getId(), to.getAccountNumber(), new BigDecimal(amount),
                         BankTransaction.Category.TRANSFER, description));
-        return new Step(description, r.transaction().status(), r.transaction().riskScore(), r.transaction().riskLevel(),
+        String status = r.transaction().status();
+        if (passOtp && "PENDING_VERIFICATION".equals(status) && r.demoOtp() != null) {
+            status = transactions.verifyOtp(userId, r.transaction().id(), r.demoOtp()).transaction().status();
+            description += " (owner confirmed the OTP)";
+        }
+        return new Step(description, status, r.transaction().riskScore(), r.transaction().riskLevel(),
                 r.risk() == null ? List.of() : r.risk().reasons());
     }
 

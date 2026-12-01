@@ -29,3 +29,6 @@ Thumbs.db
 
 # Local H2 database (dev profile)
 backend/data/
+
+# Personal interview-prep notes (kept local)
+documentation/RESUME.md

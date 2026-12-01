@@ -70,6 +70,7 @@ export default function Requests() {
     try {
       const res = await requestPin({
         amount: r.amount, payee: r.otherName,
+        warning: r.otherReportCount > 0 ? `Reported as a scammer by ${r.otherReportCount} customers.` : null,
         onPin: (pin) => api(`/pay/requests/${r.id}/pay`, { method: 'POST', idempotencyKey: key, body: { pin } }),
       });
       if (!res) return;

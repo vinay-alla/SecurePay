@@ -54,7 +54,8 @@ securepay:
     demo-pin: ${SECUREPAY_DEMO_PIN:2468}
   ml:
     enabled: ${ML_ENABLED:false}
-    url: ${ML_URL:http://localhost:8000}
+    # 127.0.0.1 rather than localhost: on Windows "localhost" can try IPv6 first and stall ~2 s per call.
+    url: ${ML_URL:http://127.0.0.1:8000}
     timeout-ms: 800
 
 ---

@@ -5,6 +5,10 @@ import tailwindcss from '@tailwindcss/vite';
 // In development, /api requests are forwarded to the Spring Boot backend, so no CORS setup is needed.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{js,jsx}'],
+  },
   build: {
     rollupOptions: {
       output: {

@@ -87,7 +87,7 @@ if (-not $NoMl) {
         Write-Host '    ML service already running on port 8000' -ForegroundColor Yellow
     } else {
         Step 'Starting the ML service'
-        Start-Window 'SecurePay ML service :8000' $ml ".\.venv\Scripts\python.exe -m uvicorn api.main:app --port 8000"
+        Start-Window 'SecurePay ML service :8000' $ml ".\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000"
     }
 }
 
@@ -109,7 +109,7 @@ Start-Window 'SecurePay frontend :5173' $frontend 'npm run dev'
 
 # ---------------------------------------------------------------- wait and open
 Step 'Waiting for everything to come up'
-if (-not $NoMl) { Wait-Url 'http://localhost:8000/health' 'ML service' 60 | Out-Null }
+if (-not $NoMl) { Wait-Url 'http://127.0.0.1:8000/health' 'ML service' 60 | Out-Null }
 # Readiness (not plain health) turns UP only after startup work such as seeding the demo data has finished.
 $backendUp = Wait-Url 'http://localhost:8080/actuator/health/readiness' 'Backend' 600
 Wait-Url 'http://localhost:5173' 'Frontend' 60 | Out-Null

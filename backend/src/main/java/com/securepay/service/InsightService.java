@@ -83,12 +83,15 @@ public class InsightService {
         byId.put(root.getId(), root);
         Map<String, Edge> edges = new LinkedHashMap<>();
         Set<Long> flaggedAccounts = new HashSet<>();
+        // A transfer between accounts at two different levels is returned by both levels' queries: count it once.
+        Set<Long> counted = new HashSet<>();
         Deque<Long> frontier = new ArrayDeque<>(List.of(root.getId()));
 
         for (int level = 0; level < maxDepth && !frontier.isEmpty(); level++) {
             List<BankTransaction> moves = txns.findMovementsTouching(new ArrayList<>(frontier), since);
             frontier.clear();
             for (BankTransaction t : moves) {
+                if (!counted.add(t.getId())) continue;
                 Account a = t.getFromAccount();
                 Account b = t.getToAccount();
                 if (a == null || b == null || a.isSystemAccount() || b.isSystemAccount()) continue;

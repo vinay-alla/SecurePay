@@ -238,6 +238,24 @@ class FeatureTest {
     }
 
     @Test
+    void simulationLabFlagsRoundTripping() {
+        var result = simulations.run("admin@test", SimulationService.Scenario.ROUND_TRIPPING);
+        var returnLeg = result.steps().get(2);
+        assertThat(result.steps()).noneMatch(s -> "PENDING_VERIFICATION".equals(s.status()));
+        assertThat(returnLeg.reasons()).anyMatch(r -> r.contains("Suspicious fund movement"));
+        assertThat(admin.reconcile().problems()).isEmpty();
+
+        // The graph shows each transfer once (A -> B was 20,000 in one payment) and flags the A <-> C loop.
+        var a = result.accounts().get(0);
+        var b = result.accounts().get(1);
+        var graph = insights.network(a, 2, 30);
+        var aToB = graph.edges().stream().filter(e -> e.from().equals(a) && e.to().equals(b)).findFirst().orElseThrow();
+        assertThat(aToB.count()).isEqualTo(1);
+        assertThat(aToB.total()).isEqualByComparingTo("20000.00");
+        assertThat(graph.findings()).anyMatch(f -> f.contains("round-tripping"));
+    }
+
+    @Test
     void assistantAnswersFromFaqAndFromTheCustomersOwnData() {
         assertThat(support.ask(alice, "what is my balance?").answer()).contains(aliceAcc.accountNumber());
         assertThat(support.ask(alice, "how do I freeze my account?").matchedFaq()).isEqualTo("freeze");

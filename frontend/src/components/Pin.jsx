@@ -10,7 +10,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'];
 const isPinError = (e) => e?.status === 423 || e?.status === 428 || (e?.status === 400 && /PIN/i.test(e.message));
 
 /** Full-screen-on-mobile PIN keypad. Calls onPin(pin); if that throws a PIN error it shows it and lets you retry. */
-export function PinPad({ title = 'Enter payment PIN', amount, payee, onPin, onClose }) {
+export function PinPad({ title = 'Enter payment PIN', amount, payee, warning, onPin, onClose }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(null);
   const [locked, setLocked] = useState(false);
@@ -60,6 +60,13 @@ export function PinPad({ title = 'Enter payment PIN', amount, payee, onPin, onCl
             {amount && <p className="tabular text-xl font-bold text-slate-900">{moneyShort(amount)}</p>}
           </div>
           <Icon name="lock" className="h-5 w-5 text-secure" />
+        </div>
+      )}
+      {/* The last chance to stop a scam: repeat the warning right where the customer approves. */}
+      {warning && (
+        <div role="alert" className="mb-3 flex gap-2 rounded-xl bg-rose-100 p-3 text-xs text-rose-800">
+          <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+          <p><span className="font-semibold">{warning}</span> Entering your PIN sends money that usually cannot be recovered.</p>
         </div>
       )}
       <div key={shake} className={`flex justify-center gap-3 py-2 ${shake ? 'animate-shake' : ''}`} aria-live="polite" aria-label={`${pin.length} digits entered`}>
@@ -162,7 +169,8 @@ export function usePin() {
     );
   } else if (state?.mode === 'pin') {
     pinElement = (
-      <PinPad title={state.options.title} amount={state.options.amount} payee={state.options.payee} onClose={() => close(null)}
+      <PinPad title={state.options.title} amount={state.options.amount} payee={state.options.payee} warning={state.options.warning}
+              onClose={() => close(null)}
               onPin={async (pin) => {
                 try {
                   const result = await state.options.onPin(pin);
