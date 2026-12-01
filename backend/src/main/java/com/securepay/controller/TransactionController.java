@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.*;
 public class TransactionController {
 
     private final TransactionService transactions;
+    private final com.securepay.service.PinService pins;
 
-    public TransactionController(TransactionService transactions) {
+    public TransactionController(TransactionService transactions, com.securepay.service.PinService pins) {
         this.transactions = transactions;
+        this.pins = pins;
     }
 
     /**
@@ -28,7 +30,9 @@ public class TransactionController {
     public ResponseEntity<TransactionResult> transfer(@AuthenticationPrincipal AuthUser user,
                                                       @RequestHeader("Idempotency-Key") String idemKey,
                                                       @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
+                                                      @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                       @Valid @RequestBody TransferRequest req) {
+        pins.requireIfSet(user.id(), pin);
         return respond(transactions.transfer(user.id(), deviceId, idemKey, req));
     }
 

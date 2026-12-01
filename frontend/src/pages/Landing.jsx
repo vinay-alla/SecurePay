@@ -1,30 +1,30 @@
 import { Link, Navigate } from 'react-router-dom';
-import { RadarShield, TerminalFeed } from '../components/Cyber.jsx';
 import Icon from '../components/icons.jsx';
 import { Logo, PreferenceControls } from '../components/Layout.jsx';
+import PhoneMockup from '../components/PhoneMockup.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
-const layers = [
-  ['L0', 'Mandatory checks', 'Frozen account, balance, per-transaction, daily and monthly limits. Nothing overrides these.', 'lock'],
-  ['L1', 'Rule engine', '12 tunable rules: new device, new recipient, odd hours, velocity, round-tripping, takeover signals.', 'sliders'],
-  ['L2', 'Behaviour', 'Every payment is compared with your own spending history and timing.', 'activity'],
-  ['L3', 'Machine learning', 'A Random Forest model adds a fraud probability. If it goes offline, the bank keeps working.', 'cpu'],
+const ways = [
+  ['qr', 'Scan any QR', 'Point your camera at a SecurePay QR and pay in two taps.', 'bg-indigo-100 text-indigo-700'],
+  ['sparkles', 'Pay ID & mobile', 'Send to name@securepay or a mobile number. No account numbers to remember.', 'bg-violet-100 text-violet-700'],
+  ['arrowDownLeft', 'Request money', 'Split bills and get paid back with a single request.', 'bg-amber-100 text-amber-800'],
+  ['receipt', 'Bills & recharge', 'Electricity, water, mobile and more from verified billers.', 'bg-rose-100 text-rose-700'],
+  ['card', 'Virtual cards', 'Shop online with cards you can freeze in one tap.', 'bg-sky-100 text-sky-700'],
+  ['calendar', 'Autopay', 'Schedule rent and recurring payments. Each run is still fraud-checked.', 'bg-emerald-100 text-emerald-700'],
 ];
 
-const threatLevels = [
-  ['00–29', 'LOW', 'Approved instantly', 'border-emerald-400/40 text-emerald-300', 'bg-emerald-400'],
-  ['30–59', 'ELEVATED', 'One-time code required', 'border-amber-400/40 text-amber-300', 'bg-amber-400'],
-  ['60–79', 'HIGH', 'Held for an analyst', 'border-orange-400/40 text-orange-300', 'bg-orange-400'],
-  ['80–100', 'CRITICAL', 'Blocked and alerted', 'border-rose-400/40 text-rose-300', 'bg-rose-400'],
+const shield = [
+  ['shieldCheck', 'Every payment risk-scored', 'Rules, your own spending pattern and a machine-learning model score each payment 0-100 in milliseconds.'],
+  ['alert', 'Scam warnings before you pay', 'Payees reported by other customers, first-time payees and suspicious money requests are flagged on screen.'],
+  ['key', 'PIN for every payment', 'A separate payment PIN, one-time codes for unusual payments, and lockout after wrong attempts.'],
+  ['eye', 'Human review', 'Risky payments are held for our fraud team instead of leaving your account.'],
 ];
 
-const capabilities = [
-  ['shieldCheck', 'Explainable risk scores', 'Every decision lists the exact signals that added points. No black box.'],
-  ['key', 'Two-step sign-in', 'One-time codes, device trust, lockout after repeated failures, sign out everywhere.'],
-  ['network', 'Fraud network graph', 'Follow the money across accounts to spot mules and round-tripping.'],
-  ['flag', 'Case management', 'Held and disputed payments become cases that analysts assign, investigate and resolve.'],
-  ['scroll', 'Tamper-proof audit trail', 'Append-only log of every security and money event. Never stores secrets.'],
-  ['refresh', 'Ledger integrity', 'Double-entry bookkeeping with idempotency keys: no lost or duplicated rupees.'],
+const steps = [
+  ['00–29', 'Approved', 'Looks like you. Paid instantly.', 'bg-emerald-500'],
+  ['30–59', 'Verify', 'Something is new. We send a one-time code.', 'bg-amber-500'],
+  ['60–79', 'Hold', 'Our fraud team checks it first.', 'bg-orange-500'],
+  ['80–100', 'Blocked', 'Stopped before any money moves.', 'bg-rose-500'],
 ];
 
 export default function Landing() {
@@ -32,109 +32,115 @@ export default function Landing() {
   if (user) return <Navigate to={isAdmin ? '/admin' : '/app'} replace />;
 
   return (
-    // The public page is always rendered as a dark console, whatever the app theme.
-    <div className="dark min-h-screen bg-[#040b14] text-slate-800">
-      <div className="grid-overlay pointer-events-none fixed inset-0 opacity-60" aria-hidden="true" />
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-[520px] bg-[radial-gradient(ellipse_at_top,rgb(34_211_238/0.18),transparent_65%)]" aria-hidden="true" />
-
-      <header className="relative mx-auto flex max-w-6xl items-center justify-between px-4 py-5 md:px-8">
-        <Logo />
-        <div className="flex items-center gap-2 text-sm">
-          <span className="hidden sm:block"><PreferenceControls /></span>
-          <Link to="/login" className="rounded-lg px-4 py-2 font-medium text-cyan-100 hover:text-white">Sign in</Link>
-          <Link to="/register" className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-fg hover:bg-primary-hover">Open account</Link>
-        </div>
-      </header>
-
-      <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-8 md:px-8 lg:grid-cols-2 lg:pt-16">
-        <div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-cyan-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse-dot" /> Threat engine online
-          </p>
-          <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight text-white md:text-6xl">
-            Zero-trust banking.<br />
-            <span className="bg-gradient-to-r from-cyan-300 to-emerald-300 bg-clip-text text-transparent">Every rupee threat-scanned.</span>
-          </h1>
-          <p className="mt-5 max-w-xl text-lg text-slate-600">
-            SecurePay runs every payment through a four-layer defence of hard limits, rules, behaviour analysis and
-            machine learning, then shows you exactly why it approved, challenged or blocked it.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/register" className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 font-semibold text-primary-fg shadow-[0_0_30px_-6px_rgb(34_211_238/0.8)] hover:bg-primary-hover">
-              <Icon name="shieldCheck" className="h-5 w-5" /> Create a secure account
-            </Link>
-            <Link to="/login" className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/30 px-5 py-3 font-medium text-cyan-100 hover:bg-cyan-400/10">
-              <Icon name="key" className="h-5 w-5" /> Sign in
-            </Link>
+    <div className="min-h-screen overflow-x-hidden bg-surface">
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50 via-violet-50 to-surface">
+        <div className="blob -left-24 -top-24 h-96 w-96 bg-indigo-300/40" />
+        <div className="blob right-0 top-32 h-80 w-80 bg-fuchsia-300/30" />
+        <header className="relative mx-auto flex max-w-6xl items-center justify-between px-4 py-5 md:px-8">
+          <Logo />
+          <div className="flex items-center gap-2 text-sm">
+            <span className="hidden sm:block"><PreferenceControls /></span>
+            <Link to="/login" className="rounded-full px-4 py-2 font-semibold text-slate-700 hover:bg-white/60">Sign in</Link>
+            <Link to="/register" className="rounded-full bg-primary px-5 py-2 font-semibold text-primary-fg shadow-lg shadow-indigo-500/30 hover:bg-primary-hover">Get started</Link>
           </div>
-          <dl className="mt-10 grid max-w-md grid-cols-3 gap-4 font-mono">
-            {[['4', 'defence layers'], ['12', 'fraud rules'], ['0', 'secrets logged']].map(([v, l]) => (
-              <div key={l}>
-                <dt className="text-[10px] uppercase tracking-widest text-slate-500">{l}</dt>
-                <dd className="text-2xl font-semibold text-cyan-300 neon-text">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div className="relative flex flex-col items-center">
-          <RadarShield size={280} />
-          <TerminalFeed lines={6} className="-mt-10 w-full max-w-lg" />
-        </div>
-      </section>
-
-      <section className="relative border-y border-cyan-400/10 bg-[#061120]/80">
-        <div className="mx-auto max-w-6xl px-4 py-14 md:px-8">
-          <p className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300">// defence in depth</p>
-          <h2 className="mt-2 text-2xl font-semibold text-white">What happens in the 300 ms after you press Send</h2>
-          <ol className="mt-8 grid gap-4 md:grid-cols-4">
-            {layers.map(([id, title, text, icon], i) => (
-              <li key={id} className="hud relative rounded-xl border border-cyan-400/15 bg-[#071426] p-5">
-                <div className="flex items-center justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300"><Icon name={icon} /></span>
-                  <span className="font-mono text-xs text-cyan-400/70">{id}</span>
-                </div>
-                <p className="mt-4 font-semibold text-white">{title}</p>
-                <p className="mt-1 text-sm text-slate-600">{text}</p>
-                {i < layers.length - 1 && <Icon name="chevronRight" className="absolute -right-4 top-1/2 hidden h-5 w-5 -translate-y-1/2 text-cyan-400/50 md:block" />}
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="relative mx-auto max-w-6xl px-4 py-14 md:px-8">
-        <p className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300">// threat levels</p>
-        <h2 className="mt-2 text-2xl font-semibold text-white">A proportionate response to every risk score</h2>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {threatLevels.map(([range, level, action, cls, dot]) => (
-            <div key={level} className={`rounded-xl border bg-[#071426] p-5 ${cls}`}>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-2xl font-semibold">{range}</span>
-                <span className={`h-2.5 w-2.5 rounded-full ${dot} shadow-[0_0_12px_currentColor]`} />
-              </div>
-              <p className="mt-3 font-mono text-xs tracking-widest">{level}</p>
-              <p className="mt-1 text-sm text-slate-700">{action}</p>
+        </header>
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-6 md:px-8 lg:grid-cols-2 lg:pt-12">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-indigo-700 shadow-sm">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-dot" /> Fraud Shield on every payment
+            </span>
+            <h1 className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 md:text-6xl">
+              Pay anyone.<br />
+              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 bg-clip-text text-transparent">Never get scammed.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-lg text-slate-600">
+              SecurePay is a payment app that checks every payment before it leaves your account, warns you about
+              scammers, and explains every decision in plain words.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/register" className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 font-semibold text-primary-fg shadow-xl shadow-indigo-500/30 hover:bg-primary-hover">
+                Create free account <Icon name="chevronRight" className="h-5 w-5" />
+              </Link>
+              <Link to="/login" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-slate-800 shadow hover:bg-slate-50">
+                <Icon name="key" className="h-5 w-5" /> Sign in
+              </Link>
             </div>
-          ))}
+            <dl className="mt-10 grid max-w-md grid-cols-3 gap-4">
+              {[['< 1 s', 'to send money'], ['0–100', 'risk score per payment'], ['24 × 7', 'fraud monitoring']].map(([v, l]) => (
+                <div key={l}>
+                  <dd className="text-2xl font-bold text-slate-900">{v}</dd>
+                  <dt className="text-xs text-slate-500">{l}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <PhoneMockup className="lg:ml-auto" />
         </div>
       </section>
 
-      <section className="relative mx-auto max-w-6xl px-4 pb-16 md:px-8">
-        <p className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300">// security operations</p>
-        <h2 className="mt-2 text-2xl font-semibold text-white">Built like a real fraud operations centre</h2>
+      {/* Ways to pay */}
+      <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
+        <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">Everything you pay for</p>
+        <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">One app for every payment</h2>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {capabilities.map(([icon, title, text]) => (
-            <div key={title} className="group rounded-xl border border-cyan-400/10 bg-[#071426]/80 p-5 transition hover:border-cyan-400/40 hover:shadow-[0_0_30px_-12px_rgb(34_211_238/0.6)]">
-              <Icon name={icon} className="h-6 w-6 text-cyan-300" />
-              <p className="mt-3 font-semibold text-white">{title}</p>
+          {ways.map(([icon, title, text, tone]) => (
+            <div key={title} className="rounded-3xl border border-slate-200 bg-surface p-6 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-indigo-500/10">
+              <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${tone}`}><Icon name={icon} className="h-6 w-6" /></span>
+              <p className="mt-4 text-lg font-semibold text-slate-900">{title}</p>
               <p className="mt-1 text-sm text-slate-600">{text}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <footer className="relative border-t border-cyan-400/10 py-6 text-center font-mono text-[11px] text-slate-500">
-        SecurePay · learning project · simulated money only · no real transactions are processed
+      {/* Fraud Shield */}
+      <section className="relative overflow-hidden bg-slate-900 py-16 text-white">
+        <div className="blob -right-20 top-0 h-96 w-96 bg-indigo-600/40" />
+        <div className="blob -left-20 bottom-0 h-80 w-80 bg-emerald-500/20" />
+        <div className="relative mx-auto max-w-6xl px-4 md:px-8">
+          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-300">SecurePay Fraud Shield</p>
+          <h2 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight">Security that works before the money moves, not after</h2>
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            {shield.map(([icon, title, text]) => (
+              <div key={title} className="flex gap-4 rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-400/15 text-emerald-300"><Icon name={icon} className="h-6 w-6" /></span>
+                <div>
+                  <p className="text-lg font-semibold">{title}</p>
+                  <p className="mt-1 text-sm text-slate-300">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map(([range, label, text, dot]) => (
+              <div key={label} className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
+                <div className="flex items-center gap-2">
+                  <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
+                  <span className="tabular text-sm font-semibold text-slate-300">{range}</span>
+                </div>
+                <p className="mt-2 text-lg font-bold">{label}</p>
+                <p className="text-sm text-slate-400">{text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
+        <div className="brand-gradient relative overflow-hidden rounded-[2rem] px-8 py-12 text-center text-white">
+          <div className="blob -left-10 -top-10 h-56 w-56 bg-white/20" />
+          <h2 className="relative text-3xl font-bold">Start paying the safe way</h2>
+          <p className="relative mt-2 text-indigo-100">Free to join. Virtual money only, so you can explore without risk.</p>
+          <Link to="/register" className="relative mt-6 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 font-semibold text-indigo-700 shadow-lg hover:bg-indigo-50">
+            Create your account <Icon name="chevronRight" className="h-5 w-5" />
+          </Link>
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+        SecurePay is a learning project. All money is virtual and no real payments are processed.
       </footer>
     </div>
   );

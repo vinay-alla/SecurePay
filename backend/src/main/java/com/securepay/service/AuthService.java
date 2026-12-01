@@ -41,10 +41,12 @@ public class AuthService {
     private final CodeService codes;
     private final SecurePayProperties props;
     private final Clock clock;
+    private final PayService payIds;
 
     public AuthService(UserRepository users, LoginHistoryRepository loginHistory, PasswordEncoder encoder,
                        JwtService jwt, AccountService accountService, DeviceService devices, AlertService alerts,
-                       AuditService audit, CodeService codes, SecurePayProperties props, Clock clock) {
+                       AuditService audit, CodeService codes, SecurePayProperties props, Clock clock, PayService payIds) {
+        this.payIds = payIds;
         this.users = users;
         this.loginHistory = loginHistory;
         this.encoder = encoder;
@@ -69,6 +71,7 @@ public class AuthService {
         Instant now = clock.instant();
         User user = users.save(new User(req.fullName().trim(), email, encoder.encode(req.password()),
                 User.Role.CUSTOMER, now));
+        payIds.assignPayId(user);
         accountService.open(user, Account.Type.SAVINGS);
         devices.recordSeen(user.getId(), client.deviceId(), client.userAgent(), true);
         loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()),
@@ -245,7 +248,15 @@ public class AuthService {
             changes.append("name ");
         }
         if (req.phone() != null) {
-            user.setPhone(req.phone().isBlank() ? null : req.phone().trim());
+            // Stored as 10 digits so people can pay "by phone number" whatever format was typed.
+            String digits = req.phone().replaceAll("[^0-9]", "");
+            if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
+            if (!digits.isEmpty() && digits.length() != 10) throw ApiException.badRequest("Enter a 10-digit mobile number");
+            String phone = digits.isEmpty() ? null : digits;
+            if (phone != null && users.findByPhone(phone).filter(o -> !o.getId().equals(userId)).isPresent()) {
+                throw ApiException.conflict("This mobile number is already linked to another SecurePay account");
+            }
+            user.setPhone(phone);
             changes.append("phone ");
         }
         if (req.preferredLanguage() != null) {

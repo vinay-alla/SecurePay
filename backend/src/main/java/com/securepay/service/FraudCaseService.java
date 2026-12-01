@@ -103,6 +103,30 @@ public class FraudCaseService {
         });
     }
 
+    /**
+     * A customer reported another user as a scammer. One open case per reported user collects every report;
+     * priority rises with the number of distinct reporters.
+     */
+    public FraudCase openForPayeeReport(User reporter, User reported, String reason, String details, long totalReports) {
+        Priority priority = totalReports >= 3 ? Priority.CRITICAL : totalReports >= 2 ? Priority.HIGH : Priority.MEDIUM;
+        String text = reporter.getEmail() + " reported " + reported.getFullName() + " (" + reason + ")"
+                + (details == null || details.isBlank() ? "" : ": " + details.trim());
+        FraudCase existing = cases.findByCustomerIdOrderByCreatedAtDesc(reported.getId()).stream()
+                .filter(c -> c.getSource() == FraudCase.Source.PAYEE_REPORT && c.isOpen())
+                .findFirst().orElse(null);
+        if (existing != null) {
+            existing.setPriority(priority);
+            existing.setUpdatedAt(clock.instant());
+            notes.save(new FraudCaseNote(existing, reporter.getEmail(), text, clock.instant()));
+            return existing;
+        }
+        FraudCase c = cases.save(new FraudCase(newNumber(), null, reported, FraudCase.Source.PAYEE_REPORT, priority, null,
+                "Customers report " + reported.getFullName() + " (" + reported.getPayId() + ") as a possible scammer", clock.instant()));
+        notes.save(new FraudCaseNote(c, reporter.getEmail(), text, clock.instant()));
+        audit.log(reporter.getEmail(), "CASE_OPENED", c.getCaseNumber(), "payee report against user:" + reported.getId());
+        return c;
+    }
+
     /** Keeps the case in step when an analyst approves or rejects a held transaction. */
     public void onHeldTransactionReviewed(BankTransaction t, boolean approved, String reviewer, String note) {
         cases.findFirstByTransactionIdAndStatusIn(t.getId(), OPEN).ifPresent(c -> {

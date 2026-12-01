@@ -35,10 +35,11 @@ public final class AuthDtos {
     }
 
     public record UserDto(Long id, String fullName, String email, String role, String phone, String preferredLanguage,
-                          boolean emailVerified, boolean twoFactorEnabled, Instant createdAt) {
+                          boolean emailVerified, boolean twoFactorEnabled, Instant createdAt, String payId, boolean pinSet) {
         public static UserDto of(User u) {
             return new UserDto(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.getPhone(),
-                    u.getPreferredLanguage(), u.isEmailVerified(), u.isTwoFactorEnabled(), u.getCreatedAt());
+                    u.getPreferredLanguage(), u.isEmailVerified(), u.isTwoFactorEnabled(), u.getCreatedAt(),
+                    u.getPayId(), u.hasPin());
         }
     }
 

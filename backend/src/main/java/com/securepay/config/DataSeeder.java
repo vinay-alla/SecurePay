@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -44,9 +45,19 @@ public class DataSeeder implements ApplicationRunner {
     private final SecurePayProperties props;
     private final Clock clock;
 
+    private final com.securepay.service.PayService payService;
+    private final com.securepay.repository.PayeeReportRepository payeeReports;
+    private final com.securepay.repository.PaymentRequestRepository paymentRequests;
+
     public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
-                      PasswordEncoder encoder, SecurePayProperties props, Clock clock) {
+                      PasswordEncoder encoder, SecurePayProperties props, Clock clock,
+                      com.securepay.service.PayService payService,
+                      com.securepay.repository.PayeeReportRepository payeeReports,
+                      com.securepay.repository.PaymentRequestRepository paymentRequests) {
+        this.payService = payService;
+        this.payeeReports = payeeReports;
+        this.paymentRequests = paymentRequests;
         this.users = users;
         this.accounts = accounts;
         this.txns = txns;
@@ -84,9 +95,14 @@ public class DataSeeder implements ApplicationRunner {
         }
 
         var seed = props.seed();
-        if (!seed.enabled() || users.existsByEmailIgnoreCase(seed.adminEmail())) {
-            return;
+        if (seed.enabled() && !users.existsByEmailIgnoreCase(seed.adminEmail())) {
+            seedDemo(seed, cash, now);
         }
+        // Everyone (including merchants and users from older versions) gets a Pay ID.
+        users.findByPayIdIsNull().forEach(payService::assignPayId);
+    }
+
+    private void seedDemo(SecurePayProperties.Seed seed, Account cash, Instant now) {
         users.save(new User("SecurePay Admin", seed.adminEmail().toLowerCase(), encoder.encode(seed.adminPassword()),
                 User.Role.ADMIN, now));
         // A second analyst so cases can be assigned. Same seeded password as the admin (local demo only).
@@ -126,7 +142,30 @@ public class DataSeeder implements ApplicationRunner {
                     30 - i * 2);
         }
         devices.save(new TrustedDevice(demo.getId(), "seed-device", "Seeded device", true, now));
-        log.info("Seeded demo data: admin {} and customer {} (passwords from configuration)",
+
+        // Payment-app identity for the demo people: phone numbers and the demo PIN (test values from config).
+        demo.setPhone("9876500001");
+        ravi.setPhone("9876500002");
+        meera.setPhone("9876500003");
+        demo.setPinHash(encoder.encode(seed.demoPin()));
+        List.of(demo, ravi, meera).forEach(payService::assignPayId);
+
+        // A scam persona so the fraud warnings can be seen without setting anything up:
+        // reported by two customers, and it has sent the demo customer a fake "prize" money request.
+        User scammer = users.save(new User("Lucky Prize Desk", "lucky.prize@securepay.local",
+                encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now.minus(Duration.ofDays(3))));
+        accountService.open(scammer, Account.Type.SAVINGS);
+        payService.assignPayId(scammer);
+        payeeReports.save(new PayeeReport(ravi.getId(), scammer.getId(), PayeeReport.Reason.SCAM,
+                "Asked for a processing fee to release a prize", now.minus(Duration.ofDays(2))));
+        payeeReports.save(new PayeeReport(meera.getId(), scammer.getId(), PayeeReport.Reason.IMPERSONATION,
+                "Pretended to be bank support", now.minus(Duration.ofDays(1))));
+        paymentRequests.save(new PaymentRequest(scammer, demo, new BigDecimal("499.00"),
+                "Processing fee to claim your Rs 25,000 prize", now.minus(Duration.ofHours(2)), now.plus(Duration.ofDays(5))));
+        paymentRequests.save(new PaymentRequest(ravi, demo, new BigDecimal("350.00"),
+                "Movie tickets", now.minus(Duration.ofHours(5)), now.plus(Duration.ofDays(6))));
+
+        log.info("Seeded demo data: admin {} and customer {} (passwords and PIN from configuration)",
                 seed.adminEmail(), seed.demoEmail());
     }
 

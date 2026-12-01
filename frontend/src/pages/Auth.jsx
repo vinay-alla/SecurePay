@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/icons.jsx';
-import { TerminalFeed } from '../components/Cyber.jsx';
+import PhoneMockup from '../components/PhoneMockup.jsx';
 import { Logo, PreferenceControls } from '../components/Layout.jsx';
 import { Button, ErrorBanner, Field, Input, Notice } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -11,27 +11,16 @@ import { api } from '../services/api.js';
 function Shell({ title, subtitle, children, footer }) {
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <div className="grid-overlay relative hidden w-[46%] flex-col justify-between overflow-hidden bg-[#040b14] p-10 text-white lg:flex">
-        <div className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-cyan-500/15 blur-3xl" />
-        <div className="absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-        <Link to="/" className="relative inline-flex items-center gap-2 text-lg font-semibold text-white">
-          <Icon name="shieldCheck" className="h-7 w-7 text-cyan-300" /> Secure<span className="-ml-2 text-cyan-300">Pay</span>
-        </Link>
+      <div className="brand-gradient relative hidden w-[46%] flex-col justify-between overflow-hidden p-10 text-white lg:flex">
+        <div className="blob -right-24 -top-24 h-96 w-96 bg-fuchsia-400/40" />
+        <div className="blob -bottom-32 -left-16 h-96 w-96 bg-indigo-300/30" />
+        <Link to="/" className="relative"><Logo light /></Link>
         <div className="relative">
-          <p className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300">// zero-trust banking</p>
-          <p className="mt-3 text-3xl font-semibold leading-tight text-white">
-            Every payment threat-scanned.<br /><span className="text-cyan-300 neon-text">Every decision explained.</span>
-          </p>
-          <TerminalFeed lines={6} className="mt-8" />
-          <ul className="mt-6 grid grid-cols-3 gap-3 font-mono text-[11px] text-cyan-100/80">
-            {[['L1', 'Rules'], ['L2', 'Behaviour'], ['L3', 'ML model']].map(([k, v]) => (
-              <li key={k} className="rounded-lg border border-cyan-400/20 bg-cyan-400/5 px-3 py-2">
-                <span className="text-cyan-300">{k}</span> {v}
-              </li>
-            ))}
-          </ul>
+          <p className="text-3xl font-bold leading-tight">Pay anyone.<br />Never get scammed.</p>
+          <p className="mt-3 max-w-sm text-indigo-100">Every payment is checked by Fraud Shield before it leaves your account.</p>
+          <PhoneMockup className="mt-8 scale-90" />
         </div>
-        <p className="relative font-mono text-[11px] text-cyan-100/50">Simulation only · all money is virtual · feed is illustrative</p>
+        <p className="relative text-xs text-indigo-100/80">Simulation only · all money is virtual</p>
       </div>
       <div className="flex flex-1 flex-col">
         <div className="flex items-center justify-between p-4">

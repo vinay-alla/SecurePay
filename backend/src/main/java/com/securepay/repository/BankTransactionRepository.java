@@ -136,6 +136,23 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     List<BankTransaction> findByReversalOf(Long originalId);
 
+    /** Money moved between two people's accounts, newest first (the "chat" thread on a contact). */
+    @Query("""
+            select t from BankTransaction t
+            where (t.fromAccount.user.id = :a and t.toAccount.user.id = :b)
+               or (t.fromAccount.user.id = :b and t.toAccount.user.id = :a)
+            order by t.createdAt desc, t.id desc
+            """)
+    List<BankTransaction> findBetweenUsers(@Param("a") Long a, @Param("b") Long b, Pageable pageable);
+
+    /** Has user A ever completed a payment to any account of user B? */
+    @Query("""
+            select count(t) from BankTransaction t
+            where t.initiatedBy.id = :a and t.toAccount.user.id = :b
+              and t.status = com.securepay.model.BankTransaction.Status.COMPLETED
+            """)
+    long countCompletedPaymentsToUser(@Param("a") Long a, @Param("b") Long b);
+
     @Query("""
             select t.id from BankTransaction t
             where t.status = com.securepay.model.BankTransaction.Status.PENDING_VERIFICATION and t.otpExpiresAt < :now

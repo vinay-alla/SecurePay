@@ -45,6 +45,8 @@ securepay:
     admin-password: ${SECUREPAY_ADMIN_PASSWORD:Admin@12345}
     demo-email: ${SECUREPAY_DEMO_EMAIL:demo@securepay.local}
     demo-password: ${SECUREPAY_DEMO_PASSWORD:Demo@12345}
+    # Payment PIN of the seeded demo customer (test value for local development only).
+    demo-pin: ${SECUREPAY_DEMO_PIN:2468}
   ml:
     enabled: ${ML_ENABLED:false}
     url: ${ML_URL:http://localhost:8000}

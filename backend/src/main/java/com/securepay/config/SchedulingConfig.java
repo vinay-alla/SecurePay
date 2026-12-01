@@ -26,16 +26,20 @@ public class SchedulingConfig {
 
     private final ScheduleService schedules;
     private final TransactionService transactions;
+    private final com.securepay.service.PayService payments;
 
-    public SchedulingConfig(ScheduleService schedules, TransactionService transactions) {
+    public SchedulingConfig(ScheduleService schedules, TransactionService transactions,
+                            com.securepay.service.PayService payments) {
         this.schedules = schedules;
         this.transactions = transactions;
+        this.payments = payments;
     }
 
     @Scheduled(initialDelay = 15_000, fixedDelayString = "${securepay.scheduler.delay-ms:30000}")
     public void tick() {
         try {
             int ran = schedules.runDue();
+            payments.expireOld();
             int expired = 0;
             for (Long id : transactions.expiredPendingIds()) {
                 if (transactions.expirePending(id)) expired++;

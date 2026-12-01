@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 // Navigation, page titles and common actions are translated. Longer help text stays in English for now.
 const dictionaries = {
   en: {
-    'nav.dashboard': 'Dashboard', 'nav.accounts': 'Accounts', 'nav.send': 'Send money', 'nav.payments': 'Pay bills & shops',
+    'nav.dashboard': 'Home', 'nav.pay': 'Pay & transfer', 'nav.people': 'People', 'nav.requests': 'Requests', 'nav.scan': 'Scan', 'nav.me': 'Me', 'nav.accounts': 'Accounts', 'nav.send': 'Send money', 'nav.payments': 'Pay bills & shops',
     'nav.qr': 'QR pay', 'nav.cards': 'Cards', 'nav.schedules': 'Scheduled', 'nav.beneficiaries': 'Beneficiaries',
     'nav.transactions': 'Transactions', 'nav.planning': 'Budgets & goals', 'nav.notifications': 'Notifications',
     'nav.support': 'Help & support', 'nav.security': 'Security & profile',
@@ -23,7 +23,7 @@ const dictionaries = {
     'dash.byCategory': 'Spending by category',
   },
   hi: {
-    'nav.dashboard': 'डैशबोर्ड', 'nav.accounts': 'खाते', 'nav.send': 'पैसे भेजें', 'nav.payments': 'बिल और दुकानें',
+    'nav.dashboard': 'होम', 'nav.pay': 'भुगतान करें', 'nav.people': 'लोग', 'nav.requests': 'अनुरोध', 'nav.scan': 'स्कैन', 'nav.me': 'मैं', 'nav.accounts': 'खाते', 'nav.send': 'पैसे भेजें', 'nav.payments': 'बिल और दुकानें',
     'nav.qr': 'QR भुगतान', 'nav.cards': 'कार्ड', 'nav.schedules': 'निर्धारित भुगतान', 'nav.beneficiaries': 'लाभार्थी',
     'nav.transactions': 'लेन-देन', 'nav.planning': 'बजट और लक्ष्य', 'nav.notifications': 'सूचनाएँ',
     'nav.support': 'सहायता', 'nav.security': 'सुरक्षा और प्रोफ़ाइल',
@@ -42,7 +42,7 @@ const dictionaries = {
     'dash.byCategory': 'श्रेणी के अनुसार खर्च',
   },
   te: {
-    'nav.dashboard': 'డాష్‌బోర్డ్', 'nav.accounts': 'ఖాతాలు', 'nav.send': 'డబ్బు పంపండి', 'nav.payments': 'బిల్లులు & షాపులు',
+    'nav.dashboard': 'హోమ్', 'nav.pay': 'చెల్లించండి', 'nav.people': 'వ్యక్తులు', 'nav.requests': 'అభ్యర్థనలు', 'nav.scan': 'స్కాన్', 'nav.me': 'నేను', 'nav.accounts': 'ఖాతాలు', 'nav.send': 'డబ్బు పంపండి', 'nav.payments': 'బిల్లులు & షాపులు',
     'nav.qr': 'QR చెల్లింపు', 'nav.cards': 'కార్డులు', 'nav.schedules': 'షెడ్యూల్ చెల్లింపులు', 'nav.beneficiaries': 'లబ్ధిదారులు',
     'nav.transactions': 'లావాదేవీలు', 'nav.planning': 'బడ్జెట్ & లక్ష్యాలు', 'nav.notifications': 'నోటిఫికేషన్లు',
     'nav.support': 'సహాయం', 'nav.security': 'భద్రత & ప్రొఫైల్',
@@ -89,7 +89,7 @@ const PreferencesContext = createContext(null);
 export function PreferencesProvider({ children }) {
   const [language, setLanguageState] = useState(() => stored('securepay.lang', 'en'));
   const [theme, setThemeState] = useState(() =>
-    stored('securepay.theme', 'dark'));
+    stored('securepay.theme', 'light'));
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');

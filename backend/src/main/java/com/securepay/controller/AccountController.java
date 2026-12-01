@@ -25,10 +25,12 @@ public class AccountController {
 
     private final AccountService accounts;
     private final TransactionService transactions;
+    private final com.securepay.service.PinService pins;
 
-    public AccountController(AccountService accounts, TransactionService transactions) {
+    public AccountController(AccountService accounts, TransactionService transactions, com.securepay.service.PinService pins) {
         this.accounts = accounts;
         this.transactions = transactions;
+        this.pins = pins;
     }
 
     @GetMapping
@@ -58,7 +60,9 @@ public class AccountController {
     public ResponseEntity<TransactionResult> withdraw(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                                       @RequestHeader("Idempotency-Key") String idemKey,
                                                       @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
+                                                      @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                       @Valid @RequestBody MoneyRequest req) {
+        pins.requireIfSet(user.id(), pin);
         return TransactionController.respond(transactions.withdraw(user.id(), deviceId, idemKey, id, req));
     }
 

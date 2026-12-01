@@ -32,13 +32,15 @@ public class PaymentController {
     private final AccountService accounts;
     private final CardService cards;
     private final ScheduleService schedules;
+    private final com.securepay.service.PinService pins;
 
     public PaymentController(TransactionService transactions, AccountService accounts, CardService cards,
-                             ScheduleService schedules) {
+                             ScheduleService schedules, com.securepay.service.PinService pins) {
         this.transactions = transactions;
         this.accounts = accounts;
         this.cards = cards;
         this.schedules = schedules;
+        this.pins = pins;
     }
 
     @GetMapping("/payments/merchants")
@@ -50,7 +52,9 @@ public class PaymentController {
     public ResponseEntity<TransactionResult> payBill(@AuthenticationPrincipal AuthUser user,
                                                      @RequestHeader("Idempotency-Key") String idemKey,
                                                      @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
+                                                     @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                      @Valid @RequestBody BillPaymentRequest req) {
+        pins.requireIfSet(user.id(), pin);
         return TransactionController.respond(transactions.payBill(user.id(), deviceId, idemKey, req));
     }
 
@@ -58,7 +62,9 @@ public class PaymentController {
     public ResponseEntity<TransactionResult> payMerchant(@AuthenticationPrincipal AuthUser user,
                                                          @RequestHeader("Idempotency-Key") String idemKey,
                                                          @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
+                                                         @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                          @Valid @RequestBody MerchantPaymentRequest req) {
+        pins.requireIfSet(user.id(), pin);
         return TransactionController.respond(transactions.payMerchant(user.id(), deviceId, idemKey, req));
     }
 

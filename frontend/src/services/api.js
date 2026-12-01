@@ -64,12 +64,13 @@ export class ApiError extends Error {
 /** New key per logical operation. Reuse the same key when retrying that operation. */
 export const newIdempotencyKey = () => crypto.randomUUID();
 
-export async function api(path, { method = 'GET', body, idempotencyKey, raw = false } = {}) {
+export async function api(path, { method = 'GET', body, idempotencyKey, pin, raw = false } = {}) {
   const headers = { 'X-Device-Id': deviceId() };
   const token = session.token();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  if (pin) headers['X-Payment-Pin'] = pin; // payment PIN, required by the server once the customer has set one
 
   let res;
   try {
@@ -107,6 +108,27 @@ export async function api(path, { method = 'GET', body, idempotencyKey, raw = fa
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 export const money = (n) => (n === null || n === undefined ? '-' : inr.format(Number(n)));
+
+/** Whole rupees without paise when the amount is round, e.g. ₹1,250 or ₹1,250.50. */
+const inrShort = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+export const moneyShort = (n) => (n === null || n === undefined ? '-' : inrShort.format(Number(n)));
+
+export const initials = (name = '?') => name.split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+
+/** A stable pastel avatar colour per person, so contacts are easy to tell apart. */
+const avatarColors = ['bg-indigo-100 text-indigo-700', 'bg-emerald-100 text-emerald-700', 'bg-amber-100 text-amber-800',
+  'bg-rose-100 text-rose-700', 'bg-sky-100 text-sky-700', 'bg-violet-100 text-violet-700', 'bg-teal-100 text-teal-700'];
+export const avatarColor = (key = '') => avatarColors[[...String(key)].reduce((s, c) => s + c.charCodeAt(0), 0) % avatarColors.length];
+
+export const timeAgo = (iso) => {
+  if (!iso) return '';
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
 
 export const dateTime = (iso) =>
   iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';

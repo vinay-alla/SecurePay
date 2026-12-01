@@ -1,11 +1,13 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Landing from './pages/Landing.jsx';
 import { ForgotPassword, Login, Register } from './pages/Auth.jsx';
 import Dashboard from './pages/customer/Dashboard.jsx';
 import Accounts from './pages/customer/Accounts.jsx';
-import SendMoney from './pages/customer/SendMoney.jsx';
+import Pay from './pages/customer/Pay.jsx';
+import People, { PersonThread } from './pages/customer/People.jsx';
+import Requests from './pages/customer/Requests.jsx';
 import Payments from './pages/customer/Payments.jsx';
 import QrPay from './pages/customer/QrPay.jsx';
 import Cards from './pages/customer/Cards.jsx';
@@ -28,6 +30,12 @@ import SimulationLab from './pages/admin/SimulationLab.jsx';
 import Rules from './pages/admin/Rules.jsx';
 import AuditLog from './pages/admin/AuditLog.jsx';
 
+/** Old "Send money" links (and QR codes) keep working: they open the Pay screen with the same details. */
+function SendRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/app/pay${search}`} replace />;
+}
+
 function RequireRole({ admin, children }) {
   const { user, isAdmin } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
@@ -47,7 +55,11 @@ export default function App() {
       <Route path="/app" element={<RequireRole><Layout /></RequireRole>}>
         <Route index element={<Dashboard />} />
         <Route path="accounts" element={<Accounts />} />
-        <Route path="send" element={<SendMoney />} />
+        <Route path="pay" element={<Pay />} />
+        <Route path="send" element={<SendRedirect />} />
+        <Route path="people" element={<People />} />
+        <Route path="people/:id" element={<PersonThread />} />
+        <Route path="requests" element={<Requests />} />
         <Route path="payments" element={<Payments />} />
         <Route path="qr" element={<QrPay />} />
         <Route path="cards" element={<Cards />} />

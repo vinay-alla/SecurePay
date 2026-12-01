@@ -1,10 +1,69 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PinSetupDialog } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Toggle } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
 import { LANGUAGES, usePreferences } from '../../context/Preferences.jsx';
 import { api, dateTime } from '../../services/api.js';
+
+function PaymentSettings() {
+  const { user, updateUser } = useAuth();
+  const { toast } = useFeedback();
+  const [profile, setProfile] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [pinDialog, setPinDialog] = useState(false);
+
+  const load = useCallback(() => {
+    api('/pay/profile').then(setProfile).catch(() => {});
+    api('/accounts').then(setAccounts).catch(() => {});
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  if (!profile) return <Card title="Payments"><Loading rows={2} /></Card>;
+
+  const setPrimary = async (accountId) => {
+    try {
+      setProfile(await api('/pay/primary-account', { method: 'PUT', body: { accountId: Number(accountId) } }));
+      toast('Money sent to your Pay ID will now arrive in this account');
+    } catch (err) {
+      toast(err, 'error');
+    }
+  };
+
+  return (
+    <Card title="Payments" subtitle="How people pay you, and how you approve payments">
+      <div className="space-y-5">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-brand-50 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-brand-700">Your Pay ID</p>
+            <p className="truncate text-lg font-semibold text-slate-900">{profile.payId}</p>
+            <p className="text-xs text-slate-500">{profile.phone ? `Also reachable on ${profile.phone}` : 'Add a mobile number below so people can pay you by phone.'}</p>
+          </div>
+          <Button variant="secondary" icon="copy" onClick={() => navigator.clipboard?.writeText(profile.payId).then(() => toast('Pay ID copied'), () => {})}>Copy</Button>
+        </div>
+        <Field label="Receive money into">
+          <Select value={profile.primaryAccountId || ''} onChange={(e) => setPrimary(e.target.value)}>
+            {accounts.filter((a) => a.status !== 'CLOSED').map((a) => (
+              <option key={a.id} value={a.id}>{a.type === 'SAVINGS' ? 'Savings' : 'Current'} · {a.accountNumber}</option>
+            ))}
+          </Select>
+        </Field>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-800">Payment PIN</p>
+            <p className="text-xs text-slate-500">{profile.pinSet ? 'Set. Needed for every payment and balance check. 3 wrong tries lock payments for 30 minutes.' : 'Not set yet. You need it before you can pay.'}</p>
+          </div>
+          <Button variant={profile.pinSet ? 'secondary' : 'primary'} icon="key" onClick={() => setPinDialog(true)}>{profile.pinSet ? 'Change PIN' : 'Set PIN'}</Button>
+        </div>
+      </div>
+      {pinDialog && (
+        <PinSetupDialog changing={profile.pinSet} onClose={() => setPinDialog(false)}
+                        onDone={() => { setPinDialog(false); updateUser({ ...user, pinSet: true }); toast('Payment PIN saved'); load(); }} />
+      )}
+    </Card>
+  );
+}
 
 export default function Security() {
   const { user, updateUser, finish, logout } = useAuth();
@@ -72,9 +131,10 @@ export default function Security() {
 
   return (
     <>
-      <PageHeader icon="shield" title={t('nav.security')} subtitle="Profile, sign-in protection, devices and activity." />
+      <PageHeader icon="shield" title={t('nav.security')} subtitle="Pay ID, payment PIN, profile, sign-in protection and devices." />
       <ErrorBanner error={error} />
       <div className="grid gap-4 lg:grid-cols-2">
+        <div className="lg:col-span-2"><PaymentSettings /></div>
         <Card title="Profile">
           <form onSubmit={saveProfile} className="space-y-4">
             <Field label="Full name" error={error?.fieldErrors?.fullName}><Input required maxLength={120} value={profile.fullName} onChange={(e) => setProfile({ ...profile, fullName: e.target.value })} /></Field>

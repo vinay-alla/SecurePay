@@ -13,4 +13,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRole(User.Role role);
 
     java.util.List<User> findByRoleOrderByFullNameAsc(User.Role role);
+
+    Optional<User> findByPayIdIgnoreCase(String payId);
+
+    Optional<User> findByPhone(String phone);
+
+    boolean existsByPayIdIgnoreCase(String payId);
+
+    java.util.List<User> findByPayIdIsNull();
 }

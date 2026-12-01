@@ -23,7 +23,7 @@ public record SecurePayProperties(
     }
 
     public record Seed(boolean enabled, String adminEmail, String adminPassword,
-                       String demoEmail, String demoPassword) {
+                       String demoEmail, String demoPassword, String demoPin) {
     }
 
     public record Ml(boolean enabled, String url, int timeoutMs) {

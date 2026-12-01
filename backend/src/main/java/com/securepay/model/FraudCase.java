@@ -11,7 +11,7 @@ import java.time.Instant;
 @Table(name = "fraud_cases")
 public class FraudCase {
 
-    public enum Source { RISK_ENGINE, CUSTOMER_DISPUTE, ANALYST }
+    public enum Source { RISK_ENGINE, CUSTOMER_DISPUTE, ANALYST, PAYEE_REPORT }
 
     public enum Priority { LOW, MEDIUM, HIGH, CRITICAL }
 

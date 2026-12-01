@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, Notice, PageHeader, Select, Tabs } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -9,16 +9,19 @@ import { useT } from '../../context/Preferences.jsx';
 import { api, money } from '../../services/api.js';
 
 /**
- * QR payload format: securepay://pay?to=SP0123456789&name=Asha&amount=250.00&note=Lunch
- * Parsing is strict: only an SP account number, an optional amount with up to 2 decimals and a short note
- * are accepted, and the payer always reviews the details on the Send money screen before paying.
+ * QR payload format: securepay://pay?pa=asha@securepay&name=Asha&amount=250.00&note=Lunch
+ * (older codes use to=SP0123456789). Parsing is strict: only a Pay ID or an SP account number, an optional
+ * amount with up to 2 decimals and a short note are accepted, and the payer always sees the verified name,
+ * any scam warnings and the amount on the Pay screen before entering their PIN.
  */
 export function parsePayload(text) {
   try {
     const url = new URL(text.trim());
     if (url.protocol !== 'securepay:' || url.hostname !== 'pay') return null;
-    const to = (url.searchParams.get('to') || '').toUpperCase();
-    if (!/^SP\d{10}$/.test(to)) return null;
+    const pa = (url.searchParams.get('pa') || '').toLowerCase();
+    const account = (url.searchParams.get('to') || '').toUpperCase();
+    const to = /^[a-z0-9.]{3,30}@securepay$/.test(pa) ? pa : /^SP\d{10}$/.test(account) ? account : null;
+    if (!to) return null;
     const amount = url.searchParams.get('amount') || '';
     return {
       to,
@@ -45,8 +48,10 @@ function Receive() {
     });
   }, []);
 
+  // Use the Pay ID for the primary account (shorter, nicer QR); a specific account number otherwise.
+  const usePayId = user.payId && form.accountNumber === accounts?.[0]?.accountNumber;
   const payload = form.accountNumber
-    ? `securepay://pay?${new URLSearchParams({ to: form.accountNumber, name: user.fullName,
+    ? `securepay://pay?${new URLSearchParams({ ...(usePayId ? { pa: user.payId } : { to: form.accountNumber }), name: user.fullName,
         ...(form.amount ? { amount: Number(form.amount).toFixed(2) } : {}), ...(form.note ? { note: form.note } : {}) })}`
     : '';
 
@@ -112,7 +117,7 @@ function Scan() {
     }
     stop();
     const q = new URLSearchParams({ to: p.to, ...(p.amount ? { amount: p.amount } : {}), ...(p.note ? { note: p.note } : {}) });
-    navigate(`/app/send?${q}`);
+    navigate(`/app/pay?${q}`);
   };
 
   const start = async () => {
@@ -176,7 +181,8 @@ function Scan() {
 
 export default function QrPay() {
   const t = useT();
-  const [tab, setTab] = useState('scan');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'receive' ? 'receive' : 'scan');
   return (
     <>
       <PageHeader icon="qr" title={t('nav.qr')} subtitle="Pay by scanning a code, or show yours to get paid."

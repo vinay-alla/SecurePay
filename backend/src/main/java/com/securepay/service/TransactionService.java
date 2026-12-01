@@ -50,7 +50,11 @@ public class TransactionService {
     /** Everything needed to run one outgoing payment through the pipeline. */
     private record Payment(User user, Account from, Account to, BigDecimal amount, Type type, Category category,
                            String description, String deviceId, String idemKey, Card card, Long scheduleId,
-                           String merchantReference) {
+                           String merchantReference, boolean collectRequest) {
+        Payment(User user, Account from, Account to, BigDecimal amount, Type type, Category category,
+                String description, String deviceId, String idemKey, Card card, Long scheduleId, String merchantReference) {
+            this(user, from, to, amount, type, category, description, deviceId, idemKey, card, scheduleId, merchantReference, false);
+        }
     }
 
     private final AccountRepository accounts;
@@ -151,6 +155,13 @@ public class TransactionService {
     /** Also used by the scheduler, which passes the schedule id so the transaction links back to it. */
     @Transactional
     public TransactionResult transfer(Long userId, String deviceId, String idemKey, TransferRequest req, Long scheduleId) {
+        return transfer(userId, deviceId, idemKey, req, scheduleId, false);
+    }
+
+    /** collectRequest = true when the payer is paying someone else's money request. */
+    @Transactional
+    public TransactionResult transfer(Long userId, String deviceId, String idemKey, TransferRequest req, Long scheduleId,
+                                      boolean collectRequest) {
         Optional<TransactionResult> replay = replay(userId, idemKey);
         if (replay.isPresent()) return replay.get();
 
@@ -163,7 +174,7 @@ public class TransactionService {
         Category category = req.category() == null ? Category.TRANSFER : req.category();
         return process(new Payment(user, from, to, req.amount(), Type.TRANSFER, category,
                 blankToDefault(req.description(), "Transfer to " + to.getAccountNumber()), deviceId, idemKey,
-                null, scheduleId, null));
+                null, scheduleId, null, collectRequest));
     }
 
     @Transactional
@@ -510,7 +521,7 @@ public class TransactionService {
         // 2. Risk assessment (rules + behaviour + optional ML). Runs before the new row is saved
         //    so the transaction never counts against itself.
         RiskResult risk = riskEngine.assess(new RiskContext(p.user(), p.from(), p.to(), p.amount(), p.type(),
-                p.category(), device, now, mine, p.card()));
+                p.category(), device, now, mine, p.card(), p.collectRequest()));
         t.setRiskScore(risk.finalScore());
         t.setRiskLevel(risk.level());
         txns.save(t);

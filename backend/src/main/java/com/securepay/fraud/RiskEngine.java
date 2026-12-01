@@ -51,15 +51,18 @@ public class RiskEngine {
     private final DeviceService devices;
     private final MlClient mlClient;
     private final SecurePayProperties props;
+    private final com.securepay.repository.PayeeReportRepository payeeReports;
 
     public RiskEngine(FraudRuleService ruleService, BankTransactionRepository txns, BeneficiaryRepository beneficiaries,
-                      DeviceService devices, MlClient mlClient, SecurePayProperties props) {
+                      DeviceService devices, MlClient mlClient, SecurePayProperties props,
+                      com.securepay.repository.PayeeReportRepository payeeReports) {
         this.ruleService = ruleService;
         this.txns = txns;
         this.beneficiaries = beneficiaries;
         this.devices = devices;
         this.mlClient = mlClient;
         this.props = props;
+        this.payeeReports = payeeReports;
     }
 
     public RiskResult assess(RiskContext ctx) {
@@ -185,6 +188,25 @@ public class RiskEngine {
                     signals.add(signal(r, "money from this account reached you through another account in the last 24 hours"));
                 }
             });
+        }
+
+        // ---- Crowd signal: other customers reported this payee as a scammer ----
+        if (ctx.to() != null && ctx.to().getUser() != null && !ctx.to().isOwnedBy(userId)) {
+            Long payeeId = ctx.to().getUser().getId();
+            rules.enabled("REPORTED_PAYEE").ifPresent(r -> {
+                long reports = payeeReports.countByReportedUserId(payeeId);
+                if (reports >= rules.thresholdValue(r, "1").longValue()) {
+                    signals.add(signal(r, "this payee was reported as a scammer by " + reports + " customer(s)"));
+                }
+            });
+            // ---- Collect-request scam: paying a request from someone you have never paid ----
+            if (ctx.collectRequest()) {
+                rules.enabled("COLLECT_REQUEST_NEW").ifPresent(r -> {
+                    if (txns.countCompletedPaymentsToUser(userId, payeeId) == 0) {
+                        signals.add(signal(r, "you are paying a money request from someone you have never paid before"));
+                    }
+                });
+            }
         }
 
         // ---- Card: brand-new card used for an online payment ----

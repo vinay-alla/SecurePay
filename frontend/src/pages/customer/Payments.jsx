@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
 import PaymentResult from '../../components/PaymentResult.jsx';
+import { usePin } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Tabs } from '../../components/ui.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, money, newIdempotencyKey } from '../../services/api.js';
@@ -21,15 +23,20 @@ export default function Payments() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const { requestPin, pinElement } = usePin();
+  const [params] = useSearchParams();
+
   useEffect(() => {
     Promise.all([api('/payments/merchants'), api('/accounts'), api('/cards')])
       .then(([merchants, accounts, cards]) => {
         setData({ merchants, accounts, cards: cards.filter((c) => c.status === 'ACTIVE') });
         const first = accounts.find((a) => a.status === 'ACTIVE');
         if (first) setForm((f) => ({ ...f, fromAccountId: String(first.id) }));
+        // "Recharge" shortcut from Home: open the mobile operator straight away.
+        if (params.get('biller') === 'mobile') setSelected(merchants.find((m) => /mobile/i.test(m.name)) || null);
       })
       .catch(setError);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => (data?.merchants || []).filter((m) => (tab === 'bills' ? m.category === 'UTILITIES' : m.category !== 'UTILITIES')), [data, tab]);
 
@@ -49,16 +56,17 @@ export default function Payments() {
     setBusy(true);
     setError(null);
     try {
-      const res = tab === 'bills'
-        ? await api('/payments/bill', { method: 'POST', idempotencyKey: idemKey, body: {
+      const send = (pin) => (tab === 'bills'
+        ? api('/payments/bill', { method: 'POST', idempotencyKey: idemKey, pin, body: {
             fromAccountId: Number(form.fromAccountId), billerAccountNumber: selected.accountNumber,
             consumerNumber: form.consumerNumber, amount: form.amount } })
-        : await api('/payments/merchant', { method: 'POST', idempotencyKey: idemKey, body: {
+        : api('/payments/merchant', { method: 'POST', idempotencyKey: idemKey, pin, body: {
             merchantAccountNumber: selected.accountNumber, amount: form.amount,
             cardId: form.cardId ? Number(form.cardId) : null,
             fromAccountId: form.cardId ? null : Number(form.fromAccountId),
-            description: form.description || undefined } });
-      setResult(res);
+            description: form.description || undefined } }));
+      const res = await requestPin({ amount: form.amount, payee: selected.name, onPin: send });
+      if (res) setResult(res);
     } catch (err) {
       setError(err);
     } finally {
@@ -78,6 +86,7 @@ export default function Payments() {
 
   return (
     <>
+      {pinElement}
       <PageHeader icon="receipt" title={t('nav.payments')} subtitle="Verified billers and merchants only. Payments to them skip the new-recipient check."
                   action={<Tabs value={tab} onChange={(v) => { setTab(v); setSelected(null); }}
                                 tabs={[{ value: 'bills', label: 'Bills', icon: 'receipt' }, { value: 'shops', label: 'Shops & services', icon: 'card' }]} />} />

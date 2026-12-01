@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
+import { usePin } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, Modal, Notice, PageHeader, Progress, Select, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useT } from '../../context/Preferences.jsx';
@@ -9,6 +10,7 @@ import { api, money, newIdempotencyKey } from '../../services/api.js';
 function MoneyDialog({ account, kind, onClose, onDone }) {
   const [amount, setAmount] = useState('');
   const [key] = useState(newIdempotencyKey); // one key per dialog, reused if the user retries
+  const { requestPin, pinElement } = usePin();
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,10 @@ function MoneyDialog({ account, kind, onClose, onDone }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotencyKey: key });
+      const send = (pin) => api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotencyKey: key, pin });
+      // Money going out needs the payment PIN; adding virtual funds does not.
+      const res = kind === 'withdraw' ? await requestPin({ amount, title: 'Approve withdrawal', onPin: send }) : await send();
+      if (!res) return;
       setResult(res);
       onDone();
     } catch (err) {
@@ -32,6 +37,7 @@ function MoneyDialog({ account, kind, onClose, onDone }) {
   const tone = status === 'COMPLETED' ? 'success' : status === 'FAILED' || status === 'DECLINED' ? 'danger' : 'warning';
   return (
     <Modal title={kind === 'deposit' ? 'Add virtual funds' : 'Withdraw'} onClose={onClose}>
+      {pinElement}
       <p className="-mt-2 mb-4 text-sm text-slate-500 tabular">{account.accountNumber}</p>
       {result ? (
         <div className="space-y-4">

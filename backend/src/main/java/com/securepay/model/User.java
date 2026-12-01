@@ -46,6 +46,15 @@ public class User {
     @Column(nullable = false)
     private String preferredLanguage = "en";
 
+    /** UPI-style handle people can pay, e.g. "asha@securepay". */
+    private String payId;
+    /** BCrypt hash of the 4-6 digit payment PIN that authorises every outgoing payment. */
+    private String pinHash;
+    private int pinFailedAttempts;
+    private Instant pinLockedUntil;
+    /** Account that receives money sent to the Pay ID or phone number. */
+    private Long primaryAccountId;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -90,4 +99,15 @@ public class User {
     public void setPhone(String phone) { this.phone = phone; }
     public String getPreferredLanguage() { return preferredLanguage; }
     public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
+    public String getPayId() { return payId; }
+    public void setPayId(String payId) { this.payId = payId; }
+    public String getPinHash() { return pinHash; }
+    public void setPinHash(String pinHash) { this.pinHash = pinHash; }
+    public boolean hasPin() { return pinHash != null; }
+    public int getPinFailedAttempts() { return pinFailedAttempts; }
+    public void setPinFailedAttempts(int pinFailedAttempts) { this.pinFailedAttempts = pinFailedAttempts; }
+    public Instant getPinLockedUntil() { return pinLockedUntil; }
+    public void setPinLockedUntil(Instant pinLockedUntil) { this.pinLockedUntil = pinLockedUntil; }
+    public Long getPrimaryAccountId() { return primaryAccountId; }
+    public void setPrimaryAccountId(Long primaryAccountId) { this.primaryAccountId = primaryAccountId; }
 }
