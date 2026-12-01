@@ -3,4 +3,4 @@ uvicorn>=0.32
 scikit-learn>=1.6
 pandas>=2.2
 numpy>=2.1
-joblib>=1.4
+joblib>=1.6.0
