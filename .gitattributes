@@ -1,0 +1,16 @@
+# Normalise line endings in the repository; check out with the platform's native endings by default.
+* text=auto
+
+# Shell scripts must keep LF or they fail on Linux/macOS (CI, Docker).
+mvnw text eol=lf
+*.sh text eol=lf
+
+# Windows scripts keep CRLF.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files.
+*.png binary
+*.jpg binary
+*.ico binary
+*.joblib binary
