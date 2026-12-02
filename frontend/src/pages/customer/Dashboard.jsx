@@ -60,7 +60,8 @@ function EmailVerification() {
       </div>
       {challenge && (
         <form onSubmit={verify} className="mt-3 flex flex-wrap items-center gap-2">
-          {challenge.demoCode && <span className="text-xs text-amber-800">Simulated email code: <b className="tabular">{challenge.demoCode}</b></span>}
+          {challenge.demoCode ? <span className="text-xs text-amber-800">Email isn&apos;t set up for this address, so here is the code: <b className="tabular">{challenge.demoCode}</b></span>
+            : <span className="text-xs text-amber-800">{challenge.message}</span>}
           <div className="w-36"><Input inputMode="numeric" maxLength={6} value={code} placeholder="6-digit code" aria-label="Email code"
                                         onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></div>
           <Button type="submit" disabled={code.length !== 6}>Verify</Button>

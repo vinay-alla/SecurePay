@@ -2,6 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import Icon from '../components/icons.jsx';
 import { Logo, PreferenceControls } from '../components/Layout.jsx';
 import PhoneMockup from '../components/PhoneMockup.jsx';
+import { DemoBanner } from '../components/DemoBanner.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const ways = [
@@ -33,6 +34,7 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-surface">
+      <DemoBanner />
       {/* Hero */}
       <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50 via-violet-50 to-surface">
         <div className="blob -left-24 -top-24 h-96 w-96 bg-indigo-300/40" />

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../context/AuthContext.jsx';
 import { LANGUAGES, usePreferences } from '../context/Preferences.jsx';
 import { api, initials } from '../services/api.js';
+import { DemoBanner } from './DemoBanner.jsx';
 import Icon from './icons.jsx';
 
 const customerNav = [
@@ -226,6 +227,7 @@ export default function Layout({ admin = false }) {
       )}
 
       <div className="min-w-0 flex-1">
+        <DemoBanner />
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-surface/80 px-4 py-2.5 backdrop-blur md:px-8">
           <div className="flex items-center gap-3">
             <button className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu">

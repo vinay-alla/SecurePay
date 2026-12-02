@@ -35,32 +35,51 @@ public final class AuthDtos {
     }
 
     public record UserDto(Long id, String fullName, String email, String role, String phone, String preferredLanguage,
-                          boolean emailVerified, boolean twoFactorEnabled, Instant createdAt, String payId, boolean pinSet) {
+                          boolean emailVerified, boolean twoFactorEnabled, Instant createdAt, String payId, boolean pinSet,
+                          boolean totpEnabled) {
         public static UserDto of(User u) {
             return new UserDto(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.getPhone(),
                     u.getPreferredLanguage(), u.isEmailVerified(), u.isTwoFactorEnabled(), u.getCreatedAt(),
-                    u.getPayId(), u.hasPin());
+                    u.getPayId(), u.hasPin(), u.isTotpEnabled());
         }
     }
 
     /**
      * Either a session (token + user) or, when 2FA is on, a challenge to complete with POST /auth/login/verify.
-     * demoCode carries the simulated email/SMS code, and is only filled in demo mode.
+     * demoCode carries the code when it could not be emailed (demo mode only). twoFactorMethod is EMAIL or TOTP
+     * (authenticator app).
      */
     public record AuthResponse(String token, long expiresInSeconds, UserDto user, boolean newDevice,
-                               boolean twoFactorRequired, String challenge, String demoCode) {
+                               boolean twoFactorRequired, String challenge, String demoCode, String twoFactorMethod) {
         public static AuthResponse session(String token, long expires, UserDto user, boolean newDevice,
                                            String challenge, String demoCode) {
-            return new AuthResponse(token, expires, user, newDevice, false, challenge, demoCode);
+            return new AuthResponse(token, expires, user, newDevice, false, challenge, demoCode, null);
         }
 
-        public static AuthResponse twoFactor(String challenge, String demoCode) {
-            return new AuthResponse(null, 0, null, false, true, challenge, demoCode);
+        public static AuthResponse twoFactor(String challenge, String demoCode, String method) {
+            return new AuthResponse(null, 0, null, false, true, challenge, demoCode, method);
         }
     }
 
+    /** code is the 6-digit code or, for sign-in with an authenticator app, a recovery code such as abcde-fghij. */
     public record VerifyCodeRequest(@NotBlank @Size(max = 64) String challenge,
-                                    @NotBlank @Pattern(regexp = "\\d{6}", message = "Enter the 6-digit code") String code) {
+                                    @NotBlank @Pattern(regexp = "\\s*(\\d{6}|[a-zA-Z0-9]{5}-?[a-zA-Z0-9]{5})\\s*",
+                                            message = "Enter the 6-digit code") String code) {
+    }
+
+    public record TotpSetupResponse(String secret, String otpauthUri) {
+    }
+
+    public record TotpStatusResponse(boolean enabled, int recoveryCodesLeft) {
+    }
+
+    public record TotpCodeRequest(@NotBlank @Pattern(regexp = "\\s*\\d{6}\\s*", message = "Enter the 6-digit code") String code) {
+    }
+
+    public record TotpDisableRequest(@NotBlank String password, @NotBlank @Size(max = 20) String code) {
+    }
+
+    public record RecoveryCodesResponse(java.util.List<String> recoveryCodes) {
     }
 
     public record ForgotPasswordRequest(@NotBlank @Email String email) {

@@ -42,12 +42,12 @@ export default function OtpForm({ transactionId, demoOtp, onResult }) {
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-amber-800"><Icon name="key" className="h-4 w-4" /> Verify it&apos;s you</p>
-      {code && (
-        <Notice tone="info" icon="phone">
-          Simulated SMS: your code is <span className="tabular font-semibold tracking-widest">{code}</span>
-          <span className="block text-xs">Shown only because the backend runs in demo mode.</span>
+      {code ? (
+        <Notice tone="info" icon="mail">
+          Your code is <span className="tabular font-semibold tracking-widest">{code}</span>
+          <span className="block text-xs">Shown here because email isn&apos;t set up for this address (demo accounts use test domains).</span>
         </Notice>
-      )}
+      ) : !message && <p className="text-sm text-slate-700">We emailed you a 6-digit code. Have an authenticator app set up? Its current code works too.</p>}
       <ErrorBanner error={error} />
       {message && <p className="text-sm text-slate-700">{message}</p>}
       <Field label="6-digit code">

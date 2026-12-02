@@ -76,6 +76,8 @@ public class TransactionService {
     private final Clock clock;
     private final SecureRandom random;
     private final com.securepay.config.PaymentMetrics metrics;
+    private final MailService mail;
+    private final TotpService totp;
 
     public TransactionService(AccountRepository accounts, BankTransactionRepository txns, UserRepository users,
                               CardRepository cards, IdempotencyRecordRepository idempotency,
@@ -83,7 +85,10 @@ public class TransactionService {
                               LedgerService ledger, RiskEngine riskEngine, FraudRuleService ruleService,
                               FraudCaseService fraudCases, BudgetService budgets, AlertService alerts,
                               AuditService audit, DeviceService devices, SecurePayProperties props, Clock clock,
-                              SecureRandom random, com.securepay.config.PaymentMetrics metrics) {
+                              SecureRandom random, com.securepay.config.PaymentMetrics metrics, MailService mail,
+                              TotpService totp) {
+        this.mail = mail;
+        this.totp = totp;
         this.accounts = accounts;
         this.txns = txns;
         this.users = users;
@@ -241,7 +246,10 @@ public class TransactionService {
             expire(t);
             return result(t, mine, "The code expired, so the transaction was cancelled. Your funds were released.");
         }
-        if (!otpMatches(t, otp)) {
+        // A customer with an authenticator app can use its current code instead of the emailed one.
+        boolean ok = otpMatches(t, otp)
+                || (otp != null && otp.trim().matches("\\d{6}") && totp.verify(user, otp.trim()));
+        if (!ok) {
             t.setOtpAttempts(t.getOtpAttempts() + 1);
             int left = MAX_OTP_ATTEMPTS - t.getOtpAttempts();
             audit.log(user.getEmail(), "OTP_FAILED", t.getReference(), "attempt=" + t.getOtpAttempts());
@@ -288,8 +296,10 @@ public class TransactionService {
         t.setOtpAttempts(0);
         audit.log(t.getInitiatedBy().getEmail(), "OTP_RESENT", t.getReference(), null);
         RiskDto risk = assessments.findByTransactionId(t.getId()).map(RiskDto::of).orElse(null);
-        return new TransactionResult(TransactionDto.of(t, mine), risk, "A new code was sent. It is valid for 5 minutes.",
-                props.demoMode() ? otp : null, false);
+        String shown = mail.deliverCode(t.getInitiatedBy(), "approve payment " + t.getReference(), otp, OTP_TTL);
+        return new TransactionResult(TransactionDto.of(t, mine), risk,
+                (shown == null ? "A new code was emailed to you." : "A new code was issued.") + " It is valid for 5 minutes.",
+                shown, false);
     }
 
     /** Releases the hold on a PENDING_VERIFICATION transaction whose code expired. Used by the background job. */
@@ -563,10 +573,13 @@ public class TransactionService {
                 t.setOtpHash(hashOtp(t.getReference(), otp));
                 t.setOtpExpiresAt(now.plus(OTP_TTL));
                 t.setStatus(Status.PENDING_VERIFICATION);
-                if (props.demoMode()) demoOtp = otp; // stands in for SMS delivery in this simulation
+                // Emailed when mail is configured; otherwise returned and shown on screen (demo mode).
+                demoOtp = mail.deliverCode(p.user(), "approve payment " + t.getReference(), otp, OTP_TTL);
                 alerts.notify(p.user(), "VERIFICATION_REQUIRED", Alert.Severity.WARNING,
                         "An unusual " + what + " needs your verification. Enter the one-time code within 5 minutes.", t.getId());
-                message = "Extra verification needed. Enter the 6-digit code to complete this transaction.";
+                String where = (demoOtp == null ? " we emailed you" : "")
+                        + (p.user().isTotpEnabled() ? " (or one from your authenticator app)" : "");
+                message = "Extra verification needed. Enter the 6-digit code" + where + " to complete this transaction.";
             }
             case HOLD -> {
                 p.from().hold(p.amount());

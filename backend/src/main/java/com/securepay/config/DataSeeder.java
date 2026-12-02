@@ -34,6 +34,7 @@ public class DataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
     public static final String SYSTEM_ACCOUNT_NUMBER = "SP0000000000";
+    public static final String ANALYST_EMAIL = "analyst@securepay.local";
 
     private final UserRepository users;
     private final AccountRepository accounts;
@@ -109,7 +110,7 @@ public class DataSeeder implements ApplicationRunner {
         users.save(new User("SecurePay Admin", seed.adminEmail().toLowerCase(), encoder.encode(seed.adminPassword()),
                 User.Role.ADMIN, now));
         // A second analyst so cases can be assigned. Same seeded password as the admin (local demo only).
-        users.save(new User("Priya Analyst", "analyst@securepay.local", encoder.encode(seed.adminPassword()),
+        users.save(new User("Priya Analyst", ANALYST_EMAIL, encoder.encode(seed.adminPassword()),
                 User.Role.ADMIN, now));
 
         User demo = users.save(new User("Demo Customer", seed.demoEmail().toLowerCase(),

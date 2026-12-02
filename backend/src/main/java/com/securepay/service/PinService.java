@@ -44,8 +44,12 @@ public class PinService {
     private record Verified(byte[] mac, Instant expiresAt) {
     }
 
-    public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock) {
+    private final com.securepay.config.DemoAccounts demoAccounts;
+
+    public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock,
+                      com.securepay.config.DemoAccounts demoAccounts) {
         this.users = users;
+        this.demoAccounts = demoAccounts;
         // PINs use BCrypt cost 10 (passwords use 12). A PIN has at most a million values, so its real
         // protection is the 3-attempt lockout; cost 12 would add ~200 ms to every payment for little gain.
         // Hashes made at cost 12 still verify, because BCrypt stores the cost inside the hash.
@@ -62,6 +66,7 @@ public class PinService {
     @Transactional
     public void setPin(Long userId, String pin, String password) {
         User user = user(userId);
+        demoAccounts.guard(user, "change the payment PIN");
         if (!encoder.matches(password, user.getPasswordHash())) {
             throw ApiException.badRequest("Your password is incorrect");
         }
@@ -108,6 +113,7 @@ public class PinService {
         }
         if (!encoder.matches(pin.trim(), user.getPinHash())) {
             verified.remove(userId);
+            if (demoAccounts.isShared(user)) throw ApiException.badRequest("Wrong PIN."); // shared demo login: no lockout
             int attempts = user.getPinFailedAttempts() + 1;
             audit.log(user.getEmail(), "PIN_FAILED", "user:" + userId, "attempt=" + attempts);
             if (attempts >= MAX_ATTEMPTS) {
@@ -148,5 +154,10 @@ public class PinService {
 
     private User user(Long userId) {
         return users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
+    }
+
+    /** Forget every remembered PIN (demo reset). */
+    public void forgetAll() {
+        verified.clear();
     }
 }

@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/icons.jsx';
 import PhoneMockup from '../components/PhoneMockup.jsx';
 import { Logo, PreferenceControls } from '../components/Layout.jsx';
+import { DemoBanner, DemoLogins, ShownCode, usePublicConfig } from '../components/DemoBanner.jsx';
 import { Button, ErrorBanner, Field, Input, Notice } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFeedback } from '../context/Feedback.jsx';
@@ -23,6 +24,7 @@ function Shell({ title, subtitle, children, footer }) {
         <p className="relative text-xs text-indigo-100/80">Simulation only · all money is virtual</p>
       </div>
       <div className="flex flex-1 flex-col">
+        <DemoBanner />
         <div className="flex items-center justify-between p-4">
           <Link to="/" className="lg:invisible"><Logo /></Link>
           <PreferenceControls />
@@ -40,16 +42,19 @@ function Shell({ title, subtitle, children, footer }) {
   );
 }
 
-function CodeInput({ value, onChange, autoFocus = true }) {
+function CodeInput({ value, onChange, autoFocus = true, allowRecovery = false }) {
+  // With an authenticator app, a recovery code (abcde-fghij) is accepted too.
+  const clean = (v) => (allowRecovery ? v.replace(/[^A-Za-z0-9-]/g, '').slice(0, 11) : v.replace(/\D/g, ''));
   return (
-    <Input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus={autoFocus}
-           value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+    <Input inputMode={allowRecovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={allowRecovery ? 11 : 6}
+           required autoFocus={autoFocus} value={value} onChange={(e) => onChange(clean(e.target.value))}
            className="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-center font-mono text-xl tracking-[0.5em] text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100" />
   );
 }
 
 export function Login() {
   const { user, isAdmin, login, verifyLogin } = useAuth();
+  const publicConfig = usePublicConfig();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [form, setForm] = useState({ email: '', password: '' });
@@ -92,16 +97,20 @@ export function Login() {
   };
 
   if (challenge) {
+    const app = challenge.twoFactorMethod === 'TOTP';
+    const ready = /^\d{6}$/.test(code) || (app && /^[A-Za-z0-9]{5}-?[A-Za-z0-9]{5}$/.test(code));
     return (
-      <Shell title="Two-step verification" subtitle="Enter the 6-digit code we sent to your registered email and phone."
+      <Shell title="Two-step verification"
+             subtitle={app ? 'Open your authenticator app and enter the 6-digit code for SecurePay. Lost your phone? Use a recovery code.'
+               : challenge.demoCode ? 'Enter the 6-digit sign-in code.' : 'We emailed you a 6-digit code. It is valid for 5 minutes.'}
              footer={<button className="font-medium text-brand-700" onClick={() => { setChallenge(null); setCode(''); setError(null); }}>Use a different account</button>}>
-        {challenge.demoCode && (
-          <div className="mb-4"><Notice tone="info" icon="phone">Simulated SMS: your code is <b className="tabular tracking-widest">{challenge.demoCode}</b></Notice></div>
-        )}
+        {challenge.demoCode && <div className="mb-4"><ShownCode code={challenge.demoCode} what="sign-in code" /></div>}
         <ErrorBanner error={error} />
         <form onSubmit={verify} className="space-y-4">
-          <Field label="Verification code"><CodeInput value={code} onChange={setCode} /></Field>
-          <Button type="submit" className="w-full" busy={busy} disabled={code.length !== 6}>Verify and sign in</Button>
+          <Field label={app ? 'Authenticator or recovery code' : 'Verification code'}>
+            <CodeInput value={code} onChange={setCode} allowRecovery={app} />
+          </Field>
+          <Button type="submit" className="w-full" busy={busy} disabled={!ready}>Verify and sign in</Button>
         </form>
       </Shell>
     );
@@ -112,6 +121,7 @@ export function Login() {
            footer={<>New here? <Link className="font-medium text-brand-700" to="/register">Open an account</Link></>}>
       {params.get('expired') && <div className="mb-4"><Notice tone="warning">Your session ended. Please sign in again.</Notice></div>}
       {params.get('reset') && <div className="mb-4"><Notice tone="success">Password reset. Sign in with your new password.</Notice></div>}
+      <DemoLogins onPick={(l) => setForm({ email: l.email, password: l.password })} />
       <ErrorBanner error={error} />
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email">
@@ -122,9 +132,9 @@ export function Login() {
         </Field>
         <Button type="submit" className="w-full" busy={busy}>Sign in</Button>
       </form>
-      <p className="mt-4 text-xs text-slate-500">
+      {!publicConfig?.publicDemo && <p className="mt-4 text-xs text-slate-500">
         Demo logins are seeded from <code>backend/src/main/resources/application.yml</code> (see <code>.env.example</code>).
-      </p>
+      </p>}
     </Shell>
   );
 }
@@ -244,7 +254,7 @@ export function ForgotPassword() {
         </form>
       ) : (
         <form onSubmit={reset} className="space-y-4">
-          {challenge.demoCode && <Notice tone="info" icon="mail">Simulated email: your code is <b className="tabular tracking-widest">{challenge.demoCode}</b></Notice>}
+          <ShownCode code={challenge.demoCode} what="reset code" />
           <Field label="6-digit code"><CodeInput value={code} onChange={setCode} /></Field>
           <Field label="New password" error={error?.fieldErrors?.newPassword}>
             <Input type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />

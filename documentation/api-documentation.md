@@ -19,6 +19,15 @@ Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErro
 | GET | `/auth/login-history` | Paged |
 | GET | `/auth/devices` | Devices seen for this user |
 | PATCH | `/auth/devices/{id}?trusted=true` | Trust / untrust a device |
+| POST | `/auth/login/verify` | `{challenge, code}`: second step when 2-step is on. Login returns `twoFactorMethod` `EMAIL` (code emailed, or in `demoCode` when mail isn't configured) or `TOTP` (authenticator app; a recovery code also works) |
+| GET | `/auth/totp` | `{enabled, recoveryCodesLeft}` |
+| POST | `/auth/totp/setup` | `{secret, otpauthUri}` for the QR code; not active until confirmed |
+| POST | `/auth/totp/enable` | `{code}` → `{recoveryCodes}` (8, shown once) |
+| POST | `/auth/totp/disable` | `{password, code}` (code may be a recovery code) |
+| GET | `/public/config` | No auth. `{publicDemo, codesOnScreen, emailDelivery, nextResetAt, demoLogins}`; demo logins only on a public demo |
+
+Every `/api` call is rate limited per client IP when `API_RATE_LIMIT` is set (429 with `Retry-After`), sign-in
+and password-reset calls by `login-requests-per-minute`, and registrations by `REGISTRATION_RATE_LIMIT` per hour.
 
 ## Accounts
 
@@ -136,6 +145,6 @@ minutes (HTTP 423); no PIN set gives HTTP 428.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/predict` | Feature JSON (see `ml-service/training/features.py`) → `{fraud_probability, model_version}` |
+| POST | `/predict` | Feature JSON (see `ml-service/training/features.py`) → `{fraud_probability, model_version, score, threshold, flagged, reasons}`; `reasons` are the top 3 TreeSHAP contributions pushing towards fraud |
 | GET | `/health` | `{status, model_loaded}` |
 | GET | `/model` | Version and evaluation metrics |

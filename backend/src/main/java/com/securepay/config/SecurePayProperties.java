@@ -15,12 +15,22 @@ public record SecurePayProperties(
         Jwt jwt,
         Security security,
         Seed seed,
-        Ml ml) {
+        Ml ml,
+        Demo demo,
+        Mail mail) {
 
     public record Jwt(String secret, long expirationMinutes) {
     }
 
-    public record Security(int maxFailedLogins, int lockoutMinutes, int loginRequestsPerMinute) {
+    public record Security(int maxFailedLogins, int lockoutMinutes, int loginRequestsPerMinute,
+                           int apiRequestsPerMinute, int registrationsPerHour) {
+    }
+
+    public record Demo(boolean publicDemo, String resetCron) {
+    }
+
+    public record Mail(String from, String resendApiKey, String smtpHost, int smtpPort, String smtpUsername,
+                       String smtpPassword, int perRecipientPerHour) {
     }
 
     public record Seed(boolean enabled, String adminEmail, String adminPassword,

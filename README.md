@@ -9,14 +9,19 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-67%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-86%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
-![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-f7931e)
+![LightGBM](https://img.shields.io/badge/ML-LightGBM%20%2B%20SHAP-f7931e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<img src="docs/screenshots/landing.png" alt="SecurePay landing page" width="860">
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/vinay-alla/SecurePay)
+<!-- Live demo: add the Render URL here after the first deploy, e.g. **[Live demo](https://securepay-xxxx.onrender.com)** -->
+
+<img src="docs/demo.gif" alt="An analyst runs an attack in the simulation lab; the payment is blocked with score 100 and the analyst reviews the case with rule and SHAP reasons" width="880">
+
+<sub>One minute: attack simulation lab → payment blocked (score 100) → analyst reviews the rule and SHAP reasons and resolves the case.</sub>
 
 </div>
 
@@ -25,24 +30,26 @@ behavioural analysis and machine learning) before any money moves, and every dec
 ## Highlights
 
 - **Hybrid, explainable fraud engine.** 15 signals (velocity, new device, account-takeover pattern, balance drain,
-  round-tripping, payee reported by other customers, …) plus a Random Forest model produce a 0–100 risk score.
+  round-tripping, payee reported by other customers, …) plus a LightGBM model produce a 0–100 risk score.
   The score decides: approve, ask for an OTP, hold for an analyst, or block. Every point is shown to the
-  customer and the analyst as a readable reason.
+  customer and the analyst as a readable reason, and the model's top three reasons come from exact TreeSHAP.
 - **Money that can't go wrong.** Double-entry ledger, `BigDecimal` amounts, pessimistic row locks taken in a fixed
   order (no deadlocks), idempotency keys on every money movement, and a reconciliation check that proves debits
   equal credits. In a test of 20 simultaneous payments from one account, **no balance ever went negative**.
-- **Measured performance.** 1,000 payments through the full pipeline at **43 payments/s**, p95 **289 ms**,
-  **0 errors** on a laptop. Profiling found and fixed a 2-second IPv6 stall and a 216 ms PIN hash
-  ([details](documentation/performance.md)).
+- **Measured and profiled.** On PostgreSQL with 50 concurrent users: **161 payments/s**, p50 **213 ms**, 0 errors
+  (up from 69/s). Java Flight Recorder showed 72% of CPU in the PIN hash; the fix and the next bottleneck are in
+  [performance.md](documentation/performance.md). Prometheus + Grafana dashboard included.
 - **A real product, not a demo form.** Pay by QR, Pay ID, phone number or account number; money requests,
-  contacts, bills, virtual cards, scheduled payments, budgets; payment PIN with lockout; 2-step sign-in;
+  contacts, bills, virtual cards, scheduled payments, budgets; payment PIN with lockout; emailed one-time codes and
+  authenticator-app (TOTP) sign-in with recovery codes;
   installable PWA; English, Telugu and Hindi; light and dark themes.
 - **Fraud operations console.** Live overview, review queue, case management, money-flow network graph
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
-- **Engineered like production.** 106 REST endpoints with OpenAPI docs, 24 tables under Flyway migrations, JWT
-  with server-side session revocation, rate limiting, 67 automated tests across three languages, GitHub Actions
-  CI, CodeQL scanning, Dependabot and Docker Compose with PostgreSQL.
+- **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
+  session revocation, per-IP rate limits, 86 automated tests across three languages, GitHub Actions CI, CodeQL,
+  Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
+  public demo mode that resets itself daily.
 
 ## Screenshots
 
@@ -79,7 +86,7 @@ flowchart LR
         LEDGER["Double-entry ledger<br/>row locks, idempotency"]
         OPS["Fraud ops<br/>cases, network, audit"]
     end
-    ML["ML service<br/>FastAPI + scikit-learn"]
+    ML["ML service<br/>FastAPI + LightGBM + SHAP"]
     DB[("PostgreSQL / H2<br/>Flyway migrations")]
 
     UI -->|REST + JWT| SEC --> PAY --> RISK
@@ -132,17 +139,31 @@ can never be overridden by a low score.
 
 | What | Result | How |
 |---|---|---|
-| Throughput, 10 concurrent clients | **43 payments/s**, p50 232 ms, p95 289 ms, 0 errors | [`scripts/benchmark.py`](scripts/benchmark.py), 1,000 payments |
-| Single-client latency | p50 **82 ms**, p95 106 ms | same, 200 payments |
+| Throughput, PostgreSQL, 50 concurrent users | **161 payments/s**, p50 213 ms, p95 1,015 ms, 0 errors | [`scripts/benchmark.py`](scripts/benchmark.py), 2,000 payments |
+| Sustained load | 20,000 payments at **147/s**, p99 1.7 s, 0 errors | same |
+| Single-client latency | p50 **32 ms**, p95 48 ms | same, 200 payments |
 | Concurrency safety | 20 simultaneous payments from one account: never negative, every rupee accounted for | contention test |
 | Ledger integrity | debits = credits after every run | reconciliation endpoint |
-| ML model (Random Forest) | precision **81%**, recall 63%, PR-AUC **0.79**, false-positive rate **0.3%** | 15,000-row held-out test set |
+| ML model (LightGBM, tuned threshold) | recall **78%** at **0.88%** false positives, PR-AUC **0.79** (Random Forest at 0.5: recall 68%) | 40,000-row held-out test set |
 | Backend test coverage | **83% of lines** (JaCoCo) | `mvnw verify` in CI |
 
-The model was chosen over Logistic Regression (precision 20%) and Isolation Forest (PR-AUC 0.42) by PR-AUC,
-the right metric for rare-event data where accuracy is misleading. It is one signal among fifteen: rules catch
-the clear-cut patterns, the model scores the grey area. Training data is synthetic, generated with realistic
-fraud patterns (see [`ml-service/training`](ml-service/training)).
+Four models are trained (Logistic Regression, Random Forest, Isolation Forest, LightGBM with class weighting).
+Each one's decision threshold is tuned on a validation split for the **highest recall at ≤1% false positives**,
+and the best is kept:
+
+| Model | Precision | Recall | PR-AUC | False positives |
+|---|---|---|---|---|
+| Before: Random Forest at 0.5 | 75% | 68% | 0.775 | 0.45% |
+| **After: LightGBM, tuned threshold** | 64% | **78%** | **0.794** | 0.88% |
+| Random Forest, tuned threshold | 64% | 77% | 0.775 | 0.89% |
+| Logistic Regression | 56% | 61% | 0.638 | 0.97% |
+| Isolation Forest (unsupervised) | 47% | 39% | 0.415 | 0.91% |
+
+Training uses the public [PaySim](https://www.kaggle.com/datasets/ealaxi/paysim1) dataset when
+`ml-service/datasets/paysim.csv` is present (mapped onto the same features, time-based split) and falls back to
+a synthetic dataset with realistic fraud patterns. The numbers above are on the synthetic data. The model is one
+signal among fifteen: rules catch the clear-cut patterns, the model scores the grey area. See
+[`ml-service`](ml-service).
 
 ## Quick start (Windows)
 
@@ -161,12 +182,29 @@ seconds. It opens **http://localhost:5173**. Stop everything with **`stop-secure
 Demo logins and the demo payment PIN are local test values in [`.env.example`](.env.example). Data is saved in
 `backend/data/`; delete that folder to reset to the seeded demo data.
 
-### Docker (PostgreSQL)
+### Docker (PostgreSQL, Prometheus, Grafana)
 
 ```powershell
 copy .env.example .env    # then change the secrets
 docker compose up --build
 ```
+
+Prometheus runs on http://localhost:9090 and Grafana on http://localhost:3000 with the provisioned
+**SecurePay: payments and fraud** dashboard (payment latency, risk-score distribution, block rate, ML fallback
+rate, connection pool).
+
+## Deploy your own public demo (Render, free plan)
+
+1. Fork the repo, then **New → Blueprint** in Render (or the Deploy button above). [`render.yaml`](render.yaml)
+   creates PostgreSQL, the app (Spring Boot serving the React build, one origin) and the ML service.
+2. After the first deploy, paste the ML service's URL into the app's `ML_URL` variable.
+3. Optional: set `RESEND_API_KEY` and `MAIL_FROM` (or `SMTP_*`) to email one-time codes. Without them codes are
+   shown on screen, and addresses on test domains (`.local`, `.test`) always see them on screen.
+
+Public demo mode (`SECUREPAY_PUBLIC_DEMO=true`) adds a banner with click-to-fill demo logins, wipes and re-seeds
+all data daily at 03:00 IST, rate-limits every API call per IP, and protects the shared logins: nobody can change
+their password, PIN or 2-step settings or lock them out. Free services sleep after 15 idle minutes, so the first
+visit takes about a minute.
 
 ## Try the fraud protection
 
@@ -184,9 +222,9 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 41 | payment pipeline, every risk rule, PIN lockout, concurrency, idempotency, reversals, simulations, HTTP end to end |
-| Frontend (Vitest, Testing Library) | 19 | API client, QR parsing, risk panel, PIN pad warnings and retries |
-| ML service (pytest) | 7 | API contract, input validation, model sanity |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 51 | payment pipeline, every risk rule, PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Frontend (Vitest, Testing Library) | 23 | API client, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
+| ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell
 cd backend; .\mvnw.cmd verify       # tests + coverage report in target/site/jacoco
@@ -202,7 +240,9 @@ JavaScript and Python weekly.
 - Passwords: BCrypt cost 12. Payment PINs: BCrypt cost 10 plus a 3-attempt, 30-minute lockout (a PIN has at most
   10⁶ values, so the lockout is the real defence).
 - Stateless JWT with a token-version claim: "sign out everywhere" and password changes revoke all sessions.
-- Login rate limiting, account lockout after failed logins, new-device alerts, optional 2-step sign-in.
+- Per-IP rate limits (sign-in, registration, every API call), account lockout after failed logins, new-device alerts.
+- Two-step sign-in by emailed code (Resend or SMTP) or an authenticator app: TOTP per RFC 6238, secret encrypted
+  with AES-256-GCM, ±30 s drift window, each code usable once, 8 hashed single-use recovery codes.
 - The PIN is required for every outgoing payment and cannot be changed without the login password.
 - Idempotency keys make retries safe; an append-only audit log records every sensitive action.
 - No secrets in the repository: everything sensitive is an environment variable with local-only defaults.
@@ -212,10 +252,12 @@ JavaScript and Python weekly.
 ```
 backend/        Spring Boot API: controller, service, fraud (risk engine), ledger, security, repository, model
 frontend/       React app: pages/customer, pages/admin, components, context, services
-ml-service/     training/ (synthetic data, model comparison) and api/ (FastAPI)
+ml-service/     training/ (PaySim mapping, synthetic data, model comparison) and api/ (FastAPI + SHAP)
+observability/  Prometheus config and the provisioned Grafana dashboard
 scripts/        start/stop scripts and the load-test benchmark
 documentation/  problem statement, architecture, database design, API reference, performance
-docs/           screenshots
+docs/           screenshots and the demo GIF
+Dockerfile      all-in-one image for hosting (React build served by Spring Boot); render.yaml deploys it
 ```
 
 More detail: [architecture](documentation/architecture.md) · [database design](documentation/database-design.md) ·
@@ -224,8 +266,8 @@ API explorer at http://localhost:8080/swagger-ui.html when running.
 
 ## Roadmap
 
-- Real email/SMS delivery for codes (shown on screen in demo mode today) and authenticator-app 2FA
-- Retrain the model on the public PaySim dataset and on analyst case outcomes (feedback loop)
+- Retrain on analyst case outcomes (feedback loop); SMS delivery for codes; WebAuthn passkeys
+- Hot merchant accounts: append-only credits with asynchronous balance aggregation (the next bottleneck)
 - Testcontainers PostgreSQL tests; Redis for distributed rate limiting; Kafka for alert fan-out
 
 ## License

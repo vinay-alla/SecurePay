@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 
 /**
  * Issues and checks 6-digit one-time codes. Each code is bound to a random 32-byte "challenge" the client
@@ -59,15 +60,23 @@ public class CodeService {
      * that use noRollbackFor = ApiException.class.
      */
     public User verify(String challenge, String code, VerificationCode.Purpose purpose) {
+        return verify(challenge, purpose, (vc, user) -> MessageDigest.isEqual(
+                vc.getCodeHash().getBytes(StandardCharsets.UTF_8),
+                hash(challenge, code == null ? "" : code.trim()).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Same rules (challenge, purpose, expiry, 5 attempts, single use), but the caller decides whether the code is
+     * right: used for authenticator-app sign-in, where the code comes from the app rather than from this service.
+     */
+    public User verify(String challenge, VerificationCode.Purpose purpose, BiPredicate<VerificationCode, User> check) {
         Optional<VerificationCode> found = challenge == null ? Optional.empty() : repo.findByChallenge(challenge);
         VerificationCode vc = found.filter(v -> v.getPurpose() == purpose)
                 .orElseThrow(() -> ApiException.badRequest("This code is invalid or has expired. Request a new one."));
         if (vc.isUsed() || clock.instant().isAfter(vc.getExpiresAt()) || vc.getAttempts() >= MAX_ATTEMPTS) {
             throw ApiException.badRequest("This code is invalid or has expired. Request a new one.");
         }
-        byte[] expected = vc.getCodeHash().getBytes(StandardCharsets.UTF_8);
-        byte[] actual = hash(challenge, code == null ? "" : code.trim()).getBytes(StandardCharsets.UTF_8);
-        if (!MessageDigest.isEqual(expected, actual)) {
+        if (!check.test(vc, vc.getUser())) {
             vc.setAttempts(vc.getAttempts() + 1);
             int left = MAX_ATTEMPTS - vc.getAttempts();
             throw new ApiException(HttpStatus.BAD_REQUEST,

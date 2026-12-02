@@ -23,7 +23,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtFilter,
-                                           AuthRateLimitFilter rateLimitFilter, SecurePayProperties props) throws Exception {
+                                           RateLimitFilter rateLimitFilter, SecurePayProperties props) throws Exception {
         http
                 // Stateless JWT in the Authorization header (no cookies), so CSRF protection is not needed.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -32,8 +32,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(h -> h.frameOptions(f -> f.sameOrigin())) // lets the dev H2 console render
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, AuthRateLimitFilter.PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/support/faq").permitAll()
+                        .requestMatchers(HttpMethod.POST, RateLimitFilter.PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/support/faq", "/api/public/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/h2-console/**", "/error").permitAll()
                         // Prometheus scrape: open on a private network, bearer token when METRICS_TOKEN is set.
@@ -41,7 +41,9 @@ public class SecurityConfig {
                                 new org.springframework.security.authorization.AuthorizationDecision(
                                         metricsAllowed(props.metricsToken(), ctx.getRequest().getHeader("Authorization"))))
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated())
+                        .requestMatchers("/api/**", "/actuator/**").authenticated()
+                        // Everything else is the single-page frontend (served from the same origin in the Docker image).
+                        .anyRequest().permitAll())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> {
                             res.setStatus(401);
@@ -86,8 +88,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public FilterRegistrationBean<AuthRateLimitFilter> rateLimitFilterRegistration(AuthRateLimitFilter filter) {
-        FilterRegistrationBean<AuthRateLimitFilter> reg = new FilterRegistrationBean<>(filter);
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
+        FilterRegistrationBean<RateLimitFilter> reg = new FilterRegistrationBean<>(filter);
         reg.setEnabled(false);
         return reg;
     }

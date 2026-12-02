@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import AuthenticatorCard from '../../components/Authenticator.jsx';
 import { PinSetupDialog } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Toggle } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -152,7 +153,7 @@ export default function Security() {
         <div className="space-y-4">
           <Card title="Sign-in protection">
             <div className="space-y-5">
-              <Toggle label="Two-step verification" description="Ask for a one-time code every time you sign in."
+              <Toggle label="Two-step verification (email code)" description="Ask for a one-time emailed code every time you sign in. An authenticator app, if set up, is used instead."
                       checked={user.twoFactorEnabled} onChange={setTwoFactor} />
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -163,6 +164,7 @@ export default function Security() {
               </div>
             </div>
           </Card>
+          <AuthenticatorCard />
           <Card title="Change password">
             <form onSubmit={changePassword} className="space-y-4">
               <Field label="Current password"><Input type="password" autoComplete="current-password" required value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} /></Field>

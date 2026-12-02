@@ -5,6 +5,7 @@ import com.securepay.dto.PageDto;
 import com.securepay.security.AuthUser;
 import com.securepay.service.AuthService;
 import com.securepay.service.DeviceService;
+import com.securepay.service.TotpService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -20,10 +21,12 @@ public class AuthController {
 
     private final AuthService auth;
     private final DeviceService devices;
+    private final TotpService totp;
 
-    public AuthController(AuthService auth, DeviceService devices) {
+    public AuthController(AuthService auth, DeviceService devices, TotpService totp) {
         this.auth = auth;
         this.devices = devices;
+        this.totp = totp;
     }
 
     @PostMapping("/register")
@@ -104,6 +107,33 @@ public class AuthController {
                                           @RequestParam boolean trusted) {
         devices.setTrusted(user.id(), id, trusted);
         return Map.of("message", trusted ? "Device trusted" : "Device trust removed");
+    }
+
+    // ------------------------------------------------------------------ authenticator app (TOTP)
+
+    @GetMapping("/totp")
+    public TotpStatusResponse totpStatus(@AuthenticationPrincipal AuthUser user) {
+        TotpService.Status s = totp.status(user.id());
+        return new TotpStatusResponse(s.enabled(), s.recoveryCodesLeft());
+    }
+
+    /** Step 1: a new secret and otpauth:// URI for the QR code. Not active until confirmed. */
+    @PostMapping("/totp/setup")
+    public TotpSetupResponse totpSetup(@AuthenticationPrincipal AuthUser user) {
+        TotpService.Setup s = totp.startSetup(user.id());
+        return new TotpSetupResponse(s.secret(), s.otpauthUri());
+    }
+
+    /** Step 2: confirm with a code from the app; returns the one-time recovery codes. */
+    @PostMapping("/totp/enable")
+    public RecoveryCodesResponse totpEnable(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody TotpCodeRequest req) {
+        return new RecoveryCodesResponse(totp.enable(user.id(), req.code().trim()));
+    }
+
+    @PostMapping("/totp/disable")
+    public Map<String, String> totpDisable(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody TotpDisableRequest req) {
+        totp.disable(user.id(), req.password(), req.code());
+        return Map.of("message", "Authenticator sign-in is off");
     }
 
     static ClientInfo client(HttpServletRequest http) {

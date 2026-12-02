@@ -18,6 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,11 +44,18 @@ public class AuthService {
     private final SecurePayProperties props;
     private final Clock clock;
     private final PayService payIds;
+    private final MailService mail;
+    private final TotpService totp;
+    private final com.securepay.config.DemoAccounts demoAccounts;
 
     public AuthService(UserRepository users, LoginHistoryRepository loginHistory, PasswordEncoder encoder,
                        JwtService jwt, AccountService accountService, DeviceService devices, AlertService alerts,
-                       AuditService audit, CodeService codes, SecurePayProperties props, Clock clock, PayService payIds) {
+                       AuditService audit, CodeService codes, SecurePayProperties props, Clock clock, PayService payIds,
+                       MailService mail, TotpService totp, com.securepay.config.DemoAccounts demoAccounts) {
+        this.demoAccounts = demoAccounts;
         this.payIds = payIds;
+        this.mail = mail;
+        this.totp = totp;
         this.users = users;
         this.loginHistory = loginHistory;
         this.encoder = encoder;
@@ -77,12 +86,13 @@ public class AuthService {
         loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()),
                 DeviceService.normalise(client.deviceId()), now));
         CodeService.Issued emailCode = codes.issue(user, Purpose.EMAIL_VERIFY, EMAIL_CODE_TTL);
+        String shown = mail.deliverCode(user, "verify your email", emailCode.code(), EMAIL_CODE_TTL);
         alerts.notify(user, "WELCOME", Alert.Severity.INFO,
                 "Welcome to SecurePay! A savings account was opened for you. All money here is virtual. "
                         + "We sent a verification code to " + email + ".", null);
         audit.log(email, "USER_REGISTERED", "user:" + user.getId(), null);
         return AuthResponse.session(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), false,
-                emailCode.challenge(), demo(emailCode.code()));
+                emailCode.challenge(), shown);
     }
 
     @Transactional
@@ -90,8 +100,8 @@ public class AuthService {
         User user = user(userId);
         if (user.isEmailVerified()) throw ApiException.badRequest("Your email is already verified");
         CodeService.Issued issued = codes.issue(user, Purpose.EMAIL_VERIFY, EMAIL_CODE_TTL);
-        return new ChallengeResponse(issued.challenge(), demo(issued.code()),
-                "We sent a new code to " + user.getEmail() + ".");
+        String shown = mail.deliverCode(user, "verify your email", issued.code(), EMAIL_CODE_TTL);
+        return new ChallengeResponse(issued.challenge(), shown, sentMessage(shown, user.getEmail(), "a new code"));
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -129,17 +139,27 @@ public class AuthService {
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
 
+        if (user.isTotpEnabled()) {
+            // The challenge ties the second step to this password check; the code itself comes from the app.
+            CodeService.Issued issued = codes.issue(user, Purpose.LOGIN_2FA, LOGIN_CODE_TTL);
+            audit.log(user.getEmail(), "LOGIN_2FA_CHALLENGE", "user:" + user.getId(), "totp");
+            return AuthResponse.twoFactor(issued.challenge(), null, "TOTP");
+        }
         if (user.isTwoFactorEnabled()) {
             CodeService.Issued issued = codes.issue(user, Purpose.LOGIN_2FA, LOGIN_CODE_TTL);
             audit.log(user.getEmail(), "LOGIN_2FA_CHALLENGE", "user:" + user.getId(), null);
-            return AuthResponse.twoFactor(issued.challenge(), demo(issued.code()));
+            return AuthResponse.twoFactor(issued.challenge(),
+                    mail.deliverCode(user, "sign in", issued.code(), LOGIN_CODE_TTL), "EMAIL");
         }
         return completeLogin(user, client, now);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse verifyLogin(VerifyCodeRequest req, ClientInfo client) {
-        User user = codes.verify(req.challenge(), req.code(), Purpose.LOGIN_2FA);
+        User user = codes.verify(req.challenge(), Purpose.LOGIN_2FA, (vc, u) -> u.isTotpEnabled()
+                ? totp.verify(u, req.code())
+                : MessageDigest.isEqual(vc.getCodeHash().getBytes(StandardCharsets.UTF_8),
+                        CodeService.hash(req.challenge(), req.code().trim()).getBytes(StandardCharsets.UTF_8)));
         if (user.getStatus() != User.Status.ACTIVE || user.isLocked(clock.instant())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Sign-in is not allowed for this user right now");
         }
@@ -164,6 +184,7 @@ public class AuthService {
         loginHistory.save(new LoginHistory(user.getId(), false, client.ipAddress(), shorten(client.userAgent()), device, now));
         audit.log(user.getEmail(), "LOGIN_FAILED", "user:" + user.getId(), "attempt=" + attempts);
         int max = props.security().maxFailedLogins();
+        if (demoAccounts.isShared(user)) return; // shared public-demo login: a stranger must not lock it for everyone
         if (attempts >= max) {
             user.setFailedLoginAttempts(0);
             user.setLockedUntil(now.plus(Duration.ofMinutes(props.security().lockoutMinutes())));
@@ -189,12 +210,14 @@ public class AuthService {
     @Transactional
     public ChallengeResponse forgotPassword(ForgotPasswordRequest req) {
         String message = "If an account exists for that email, we sent a reset code. It is valid for 15 minutes.";
+        // In demo mode without mail, the code is shown on screen, which does reveal whether the account exists.
         return users.findByEmailIgnoreCase(req.email().trim())
                 .filter(u -> u.getStatus() == User.Status.ACTIVE)
                 .map(u -> {
                     CodeService.Issued issued = codes.issue(u, Purpose.PASSWORD_RESET, RESET_CODE_TTL);
                     audit.log(u.getEmail(), "PASSWORD_RESET_REQUESTED", "user:" + u.getId(), null);
-                    return new ChallengeResponse(issued.challenge(), demo(issued.code()), message);
+                    return new ChallengeResponse(issued.challenge(),
+                            mail.deliverCode(u, "reset your password", issued.code(), RESET_CODE_TTL), message);
                 })
                 .orElseGet(() -> new ChallengeResponse(codes.decoyChallenge(), null, message));
     }
@@ -202,6 +225,7 @@ public class AuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public void resetPassword(ResetPasswordRequest req) {
         User user = codes.verify(req.challenge(), req.code(), Purpose.PASSWORD_RESET);
+        demoAccounts.guard(user, "reset the password");
         Instant now = clock.instant();
         user.setPasswordHash(encoder.encode(req.newPassword()));
         user.setPasswordChangedAt(now);
@@ -217,6 +241,7 @@ public class AuthService {
     @Transactional
     public AuthResponse changePassword(Long userId, ChangePasswordRequest req) {
         User user = user(userId);
+        demoAccounts.guard(user, "change the password");
         if (!encoder.matches(req.currentPassword(), user.getPasswordHash())) {
             throw ApiException.badRequest("Current password is incorrect");
         }
@@ -235,6 +260,7 @@ public class AuthService {
     @Transactional
     public void logoutEverywhere(Long userId) {
         User user = user(userId);
+        demoAccounts.guard(user, "sign out every device");
         user.revokeTokens();
         audit.log(user.getEmail(), "LOGOUT_ALL", "user:" + userId, null);
     }
@@ -264,6 +290,7 @@ public class AuthService {
             changes.append("language ");
         }
         if (req.twoFactorEnabled() != null && req.twoFactorEnabled() != user.isTwoFactorEnabled()) {
+            demoAccounts.guard(user, "change two-step sign-in");
             user.setTwoFactorEnabled(req.twoFactorEnabled());
             changes.append(req.twoFactorEnabled() ? "2fa-on " : "2fa-off ");
             alerts.notify(user, req.twoFactorEnabled() ? "2FA_ENABLED" : "2FA_DISABLED",
@@ -290,8 +317,9 @@ public class AuthService {
         return users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
     }
 
-    private String demo(String code) {
-        return props.demoMode() ? code : null;
+    private static String sentMessage(String shownCode, String email, String what) {
+        return shownCode != null ? "Email is not set up on this server, so " + what + " is shown on screen."
+                : "We emailed " + what + " to " + email + ".";
     }
 
     private static String shorten(String s) {

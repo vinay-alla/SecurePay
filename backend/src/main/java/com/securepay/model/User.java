@@ -54,6 +54,13 @@ public class User {
     private Instant pinLockedUntil;
     /** Account that receives money sent to the Pay ID or phone number. */
     private Long primaryAccountId;
+    /** Authenticator-app (TOTP) secret, AES-GCM encrypted; see TotpService. */
+    private String totpSecret;
+    private boolean totpEnabled;
+    /** Last 30-second step a TOTP code was accepted for; older or equal steps are refused (no replay). */
+    private Long totpLastStep;
+    /** Comma-separated SHA-256 hashes of unused recovery codes. */
+    private String totpRecoveryCodes;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -91,6 +98,14 @@ public class User {
     public void setFullName(String fullName) { this.fullName = fullName; }
     public int getTokenVersion() { return tokenVersion; }
     public void revokeTokens() { this.tokenVersion++; }
+    public String getTotpSecret() { return totpSecret; }
+    public void setTotpSecret(String totpSecret) { this.totpSecret = totpSecret; }
+    public boolean isTotpEnabled() { return totpEnabled; }
+    public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
+    public Long getTotpLastStep() { return totpLastStep; }
+    public void setTotpLastStep(Long totpLastStep) { this.totpLastStep = totpLastStep; }
+    public String getTotpRecoveryCodes() { return totpRecoveryCodes; }
+    public void setTotpRecoveryCodes(String totpRecoveryCodes) { this.totpRecoveryCodes = totpRecoveryCodes; }
     public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
     public void setTwoFactorEnabled(boolean twoFactorEnabled) { this.twoFactorEnabled = twoFactorEnabled; }
     public boolean isEmailVerified() { return emailVerified; }
