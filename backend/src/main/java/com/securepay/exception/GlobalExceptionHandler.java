@@ -40,7 +40,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    public ResponseEntity<Map<String, Object>> handleUnreadable(Exception ex) {
+    public ResponseEntity<Map<String, Object>> handleUnreadable() {
         return body(HttpStatus.BAD_REQUEST, "Malformed request", null);
     }
 
@@ -56,17 +56,17 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({ObjectOptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
-    public ResponseEntity<Map<String, Object>> handleLocking(Exception ex) {
+    public ResponseEntity<Map<String, Object>> handleLocking() {
         return body(HttpStatus.CONFLICT, "The account was busy with another operation. Please retry.", null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Map<String, Object>> handleDenied(AccessDeniedException ex) {
+    public ResponseEntity<Map<String, Object>> handleDenied() {
         return body(HttpStatus.FORBIDDEN, "You do not have permission to do that", null);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Map<String, Object>> handleNoResource(NoResourceFoundException ex) {
+    public ResponseEntity<Map<String, Object>> handleNoResource() {
         return body(HttpStatus.NOT_FOUND, "Not found", null);
     }
 

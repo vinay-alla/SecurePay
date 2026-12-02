@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Avatar from '../../components/Avatar.jsx';
 import Icon from '../../components/icons.jsx';
 import { usePin } from '../../components/Pin.jsx';
-import { Button, Card, Empty, ErrorBanner, Field, Input, Loading, Modal, StatusBadge, Tabs } from '../../components/ui.jsx';
+import { Button, Card, Empty, ErrorBanner, Loading, StatusBadge, Tabs } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
 import { api, moneyShort, newIdempotencyKey, timeAgo } from '../../services/api.js';
 import { NewRequestDialog, ReportDialog } from '../../components/PayDialogs.jsx';
