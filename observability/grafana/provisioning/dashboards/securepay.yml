@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: SecurePay
+    folder: SecurePay
+    type: file
+    options:
+      path: ${GRAFANA_DASHBOARDS}

@@ -87,13 +87,18 @@ public final class TransactionDtos {
         }
     }
 
+    /** reasons: rule and behaviour signals; modelReasons: the ML model's top SHAP reasons as "Label: detail". */
     public record RiskDto(int ruleScore, Double mlProbability, String modelVersion, int finalScore,
-                          String level, String decision, List<String> reasons) {
+                          String level, String decision, List<String> reasons, List<String> modelReasons) {
         public static RiskDto of(RiskAssessment r) {
-            List<String> reasons = r.getReasons() == null || r.getReasons().isBlank()
+            List<String> lines = r.getReasons() == null || r.getReasons().isBlank()
                     ? List.of() : Arrays.asList(r.getReasons().split("\n"));
+            String prefix = com.securepay.fraud.RiskModels.ModelReason.PREFIX;
+            List<String> reasons = lines.stream().filter(l -> !l.startsWith(prefix)).toList();
+            List<String> model = lines.stream().filter(l -> l.startsWith(prefix))
+                    .map(l -> l.substring(prefix.length())).toList();
             return new RiskDto(r.getRuleScore(), r.getMlProbability(), r.getModelVersion(), r.getFinalScore(),
-                    r.getRiskLevel().name(), r.getDecision().name(), reasons);
+                    r.getRiskLevel().name(), r.getDecision().name(), reasons, model);
         }
     }
 

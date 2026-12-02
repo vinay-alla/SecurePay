@@ -3,10 +3,10 @@
 Fraud is rare (about 2%) and the two classes overlap on purpose, so accuracy alone is misleading
 and the model has to be judged on precision, recall and PR-AUC.
 
-Later, replace or complement this with PaySim (https://www.kaggle.com/datasets/ealaxi/paysim1)
-by mapping its columns onto features.py.
+This is the fallback training set: train.py prefers the public PaySim dataset (see paysim.py)
+when datasets/paysim.csv is present.
 
-Usage:  python training/generate_data.py --rows 60000 --out datasets/synthetic_transactions.csv
+Usage:  python training/generate_data.py --rows 200000 --out datasets/synthetic_transactions.csv
 """
 import argparse
 from pathlib import Path
@@ -71,7 +71,7 @@ def generate(rows: int, fraud_rate: float, seed: int) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--rows", type=int, default=60000)
+    parser.add_argument("--rows", type=int, default=200000)
     parser.add_argument("--fraud-rate", type=float, default=0.02)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", default="datasets/synthetic_transactions.csv")

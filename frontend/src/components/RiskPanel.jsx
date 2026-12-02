@@ -69,6 +69,23 @@ export default function RiskPanel({ risk }) {
         })}
       </ul>
 
+      {risk.modelReasons?.length > 0 && (
+        <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50/60 p-2.5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-violet-700">Model's top reasons · SHAP</p>
+          <ol className="mt-1.5 space-y-1">
+            {risk.modelReasons.map((r, i) => {
+              const [label, ...rest] = r.split(': ');
+              return (
+                <li key={r} className="flex gap-2 text-sm">
+                  <span className="mt-0.5 h-fit shrink-0 rounded bg-violet-200 px-1.5 font-mono text-[11px] font-semibold text-violet-700">#{i + 1}</span>
+                  <span className="text-slate-700"><span className="font-medium text-slate-900">{label}</span>{rest.length > 0 && <span className="text-slate-500"> · {rest.join(': ')}</span>}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+
       <p className="mt-3 border-t border-slate-200 pt-2 font-mono text-[11px] text-slate-500">
         {risk.mlProbability !== null && risk.mlProbability !== undefined
           ? `L3 ${risk.modelVersion} · p(fraud) ${(risk.mlProbability * 100).toFixed(1)}% · rule score ${risk.ruleScore}`

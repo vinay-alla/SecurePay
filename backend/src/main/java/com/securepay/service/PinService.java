@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Payment PIN: a 4-6 digit secret that authorises every outgoing payment, separate from the login password.
@@ -25,6 +27,9 @@ public class PinService {
     private static final int PIN_COST = 10;
     private static final int MAX_ATTEMPTS = 3;
     private static final Duration LOCKOUT = Duration.ofMinutes(30);
+    /** How long a verified PIN is remembered, so a burst of payments pays for one slow BCrypt check, not one each. */
+    static final Duration VERIFIED_TTL = Duration.ofMinutes(10);
+    private static final int MAX_REMEMBERED = 100_000;
     private static final Set<String> TOO_EASY = Set.of("1234", "12345", "123456", "4321", "654321", "1212", "2580", "0852");
 
     private final UserRepository users;
@@ -32,6 +37,12 @@ public class PinService {
     private final AlertService alerts;
     private final AuditService audit;
     private final Clock clock;
+    /** Random per-process key: the remembered values are useless outside this JVM and vanish on restart. */
+    private final javax.crypto.spec.SecretKeySpec cacheKey;
+    private final Map<Long, Verified> verified = new ConcurrentHashMap<>();
+
+    private record Verified(byte[] mac, Instant expiresAt) {
+    }
 
     public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock) {
         this.users = users;
@@ -42,6 +53,9 @@ public class PinService {
         this.alerts = alerts;
         this.audit = audit;
         this.clock = clock;
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        this.cacheKey = new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256");
     }
 
     /** Sets or changes the PIN. Always requires the login password, so a stolen session cannot change it. */
@@ -61,6 +75,7 @@ public class PinService {
         user.setPinHash(encoder.encode(pin));
         user.setPinFailedAttempts(0);
         user.setPinLockedUntil(null);
+        verified.remove(userId);
         alerts.notify(user, changing ? "PIN_CHANGED" : "PIN_SET", changing ? Alert.Severity.WARNING : Alert.Severity.INFO,
                 changing ? "Your payment PIN was changed. If this was not you, change your password now."
                         : "Your payment PIN is set. You will enter it to approve every payment.", null);
@@ -82,7 +97,17 @@ public class PinService {
         if (pin == null || pin.isBlank()) {
             throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "Enter your payment PIN");
         }
+        // Fast path: the same PIN was verified against this exact stored hash in the last few minutes.
+        // A wrong PIN never matches, so it always goes through BCrypt and counts towards the lockout below;
+        // a changed PIN changes the hash, which invalidates the remembered value.
+        byte[] mac = mac(userId, pin.trim(), user.getPinHash());
+        Verified hit = verified.get(userId);
+        if (hit != null && hit.expiresAt().isAfter(now) && java.security.MessageDigest.isEqual(hit.mac(), mac)) {
+            if (user.getPinFailedAttempts() != 0) user.setPinFailedAttempts(0);
+            return;
+        }
         if (!encoder.matches(pin.trim(), user.getPinHash())) {
+            verified.remove(userId);
             int attempts = user.getPinFailedAttempts() + 1;
             audit.log(user.getEmail(), "PIN_FAILED", "user:" + userId, "attempt=" + attempts);
             if (attempts >= MAX_ATTEMPTS) {
@@ -99,6 +124,19 @@ public class PinService {
         // Re-hash PINs stored with an older cost setting, now that the customer has typed the right one.
         if (!user.getPinHash().startsWith("$2a$" + PIN_COST + "$")) {
             user.setPinHash(encoder.encode(pin.trim()));
+            mac = mac(userId, pin.trim(), user.getPinHash());
+        }
+        if (verified.size() > MAX_REMEMBERED) verified.entrySet().removeIf(e -> !e.getValue().expiresAt().isAfter(now));
+        verified.put(userId, new Verified(mac, now.plus(VERIFIED_TTL)));
+    }
+
+    private byte[] mac(Long userId, String pin, String pinHash) {
+        try {
+            javax.crypto.Mac hmac = javax.crypto.Mac.getInstance("HmacSHA256");
+            hmac.init(cacheKey);
+            return hmac.doFinal((userId + ":" + pinHash + ":" + pin).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 

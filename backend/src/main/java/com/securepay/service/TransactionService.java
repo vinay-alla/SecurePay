@@ -75,6 +75,7 @@ public class TransactionService {
     private final SecurePayProperties props;
     private final Clock clock;
     private final SecureRandom random;
+    private final com.securepay.config.PaymentMetrics metrics;
 
     public TransactionService(AccountRepository accounts, BankTransactionRepository txns, UserRepository users,
                               CardRepository cards, IdempotencyRecordRepository idempotency,
@@ -82,7 +83,7 @@ public class TransactionService {
                               LedgerService ledger, RiskEngine riskEngine, FraudRuleService ruleService,
                               FraudCaseService fraudCases, BudgetService budgets, AlertService alerts,
                               AuditService audit, DeviceService devices, SecurePayProperties props, Clock clock,
-                              SecureRandom random) {
+                              SecureRandom random, com.securepay.config.PaymentMetrics metrics) {
         this.accounts = accounts;
         this.txns = txns;
         this.users = users;
@@ -101,6 +102,7 @@ public class TransactionService {
         this.props = props;
         this.clock = clock;
         this.random = random;
+        this.metrics = metrics;
     }
 
     // ------------------------------------------------------------------ customer money movements
@@ -498,6 +500,18 @@ public class TransactionService {
     // ------------------------------------------------------------------ pipeline
 
     private TransactionResult process(Payment p) {
+        long start = System.nanoTime();
+        TransactionResult result = null;
+        try {
+            result = processLocked(p);
+            return result;
+        } finally {
+            metrics.recordPayment(p.type().name(), result == null ? "ERROR" : result.transaction().status(),
+                    System.nanoTime() - start);
+        }
+    }
+
+    private TransactionResult processLocked(Payment p) {
         ledger.lock(p.from(), p.to());
         Instant now = clock.instant();
         Set<Long> mine = accountIdsOf(p.user().getId());
@@ -520,8 +534,11 @@ public class TransactionService {
 
         // 2. Risk assessment (rules + behaviour + optional ML). Runs before the new row is saved
         //    so the transaction never counts against itself.
+        long riskStart = System.nanoTime();
         RiskResult risk = riskEngine.assess(new RiskContext(p.user(), p.from(), p.to(), p.amount(), p.type(),
                 p.category(), device, now, mine, p.card(), p.collectRequest()));
+        metrics.recordRiskAssessment(System.nanoTime() - riskStart);
+        metrics.recordDecision(risk.finalScore(), risk.decision());
         t.setRiskScore(risk.finalScore());
         t.setRiskLevel(risk.level());
         txns.save(t);

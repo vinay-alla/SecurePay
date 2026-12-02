@@ -23,7 +23,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtFilter,
-                                           AuthRateLimitFilter rateLimitFilter) throws Exception {
+                                           AuthRateLimitFilter rateLimitFilter, SecurePayProperties props) throws Exception {
         http
                 // Stateless JWT in the Authorization header (no cookies), so CSRF protection is not needed.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -36,6 +36,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/support/faq").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/h2-console/**", "/error").permitAll()
+                        // Prometheus scrape: open on a private network, bearer token when METRICS_TOKEN is set.
+                        .requestMatchers("/actuator/prometheus").access((authentication, ctx) ->
+                                new org.springframework.security.authorization.AuthorizationDecision(
+                                        metricsAllowed(props.metricsToken(), ctx.getRequest().getHeader("Authorization"))))
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
@@ -52,6 +56,13 @@ public class SecurityConfig {
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    static boolean metricsAllowed(String token, String authorization) {
+        if (token == null || token.isBlank()) return true;
+        if (authorization == null) return false;
+        return java.security.MessageDigest.isEqual(("Bearer " + token).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                authorization.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Bean

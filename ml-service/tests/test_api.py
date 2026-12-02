@@ -31,7 +31,9 @@ def test_health_reports_model_loaded():
 def test_model_info_includes_metrics():
     body = client.get("/model").json()
     assert body["version"]
-    assert {r["model"] for r in body["metrics"]["results"]} >= {"logistic_regression", "random_forest", "isolation_forest"}
+    metrics = body["metrics"]
+    assert {r["model"] for r in metrics["results"]} >= {"logistic_regression", "random_forest", "isolation_forest", "lightgbm"}
+    assert metrics["target_fpr"] == 0.01 and metrics["baseline"]["threshold"] == 0.5
 
 
 def test_probability_is_in_range():
@@ -43,6 +45,20 @@ def test_takeover_pattern_scores_far_higher_than_normal_spending():
     normal = client.post("/predict", json=NORMAL).json()["fraud_probability"]
     takeover = client.post("/predict", json=TAKEOVER).json()["fraud_probability"]
     assert takeover > 0.5 > normal
+
+
+def test_takeover_is_flagged_and_explained_with_top_three_reasons():
+    body = client.post("/predict", json=TAKEOVER).json()
+    assert body["flagged"] is True and body["score"] >= body["threshold"]
+    if load_model().get("explainable"):
+        reasons = body["reasons"]
+        assert len(reasons) == 3
+        assert all(r["shap"] > 0 and r["feature"] in TAKEOVER and r["detail"] for r in reasons)
+        assert [r["shap"] for r in reasons] == sorted((r["shap"] for r in reasons), reverse=True)
+
+
+def test_normal_payment_is_not_flagged():
+    assert client.post("/predict", json=NORMAL).json()["flagged"] is False
 
 
 @pytest.mark.parametrize("field,value", [("amount", -5), ("hour", 30), ("new_device", 2)])

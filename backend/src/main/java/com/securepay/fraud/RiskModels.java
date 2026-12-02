@@ -30,16 +30,28 @@ public final class RiskModels {
         }
     }
 
-    public record MlPrediction(double probability, String modelVersion) {
+    /** One feature that pushed the model towards fraud, from its SHAP value. */
+    public record ModelReason(String feature, String label, String detail, double shap) {
+        /** Stored on its own line after the rule reasons; this prefix tells them apart. */
+        public static final String PREFIX = "ML ";
+
+        public String asText() {
+            return PREFIX + label + ": " + detail;
+        }
+    }
+
+    public record MlPrediction(double probability, String modelVersion, boolean flagged, List<ModelReason> reasons) {
     }
 
     public record RiskResult(int ruleScore, Double mlProbability, String modelVersion, int finalScore,
                              RiskLevel level, Decision decision, List<RiskSignal> signals,
-                             Map<String, Object> features) {
+                             List<ModelReason> modelReasons, Map<String, Object> features) {
 
         public String reasonsText() {
-            if (signals.isEmpty()) return "No risk indicators detected";
-            return String.join("\n", signals.stream().map(RiskSignal::asText).toList());
+            List<String> lines = new java.util.ArrayList<>(signals.isEmpty()
+                    ? List.of("No risk indicators detected") : signals.stream().map(RiskSignal::asText).toList());
+            modelReasons.forEach(r -> lines.add(r.asText()));
+            return String.join("\n", lines);
         }
     }
 }

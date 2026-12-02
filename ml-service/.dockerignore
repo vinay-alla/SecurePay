@@ -1,4 +1,9 @@
 .venv
-datasets
 models
 __pycache__
+.pytest_cache
+tests
+# Only the PaySim CSV (if present) is sent to the build; the synthetic set is regenerated inside the image.
+datasets/*
+!datasets/paysim.csv
+!datasets/.gitkeep

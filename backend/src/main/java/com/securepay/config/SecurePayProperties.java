@@ -11,6 +11,7 @@ public record SecurePayProperties(
         String timezone,
         boolean demoMode,
         List<String> corsOrigins,
+        String metricsToken,
         Jwt jwt,
         Security security,
         Seed seed,

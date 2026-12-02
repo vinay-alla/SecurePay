@@ -92,6 +92,25 @@ class PaymentAppTest {
     }
 
     @Test
+    void rememberedPinNeverLetsAWrongOrOldPinThroughOrSkipsTheLockout() {
+        pins.authorize(alice, PIN);   // slow BCrypt check, then remembered
+        long start = System.nanoTime();
+        pins.authorize(alice, PIN);   // fast path
+        assertThat(System.nanoTime() - start).isLessThan(20_000_000L); // well under one BCrypt check
+        assertThatThrownBy(() -> pins.authorize(alice, "0000")).hasMessageContaining("2 attempt(s) left");
+        pins.authorize(alice, PIN);   // the right PIN still works and resets the counter
+        assertThatThrownBy(() -> pins.authorize(alice, "0000")).hasMessageContaining("2 attempt(s) left");
+        assertThatThrownBy(() -> pins.authorize(alice, "0000")).hasMessageContaining("1 attempt(s) left");
+        assertThatThrownBy(() -> pins.authorize(alice, "0000")).hasMessageContaining("locked");
+        assertThatThrownBy(() -> pins.authorize(alice, PIN)).hasMessageContaining("locked"); // cache cannot bypass a lock
+
+        pins.authorize(bob, PIN);     // remembered...
+        pins.setPin(bob, "5820", PASSWORD);
+        assertThatThrownBy(() -> pins.authorize(bob, PIN)).hasMessageContaining("Wrong PIN"); // old PIN forgotten on change
+        pins.authorize(bob, "5820");
+    }
+
+    @Test
     void easyPinsAndWrongPasswordsAreRefused() {
         assertThatThrownBy(() -> pins.setPin(alice, "1111", PASSWORD)).hasMessageContaining("too easy");
         assertThatThrownBy(() -> pins.setPin(alice, "123456", PASSWORD)).hasMessageContaining("too easy");

@@ -1,7 +1,7 @@
-# Full stack: PostgreSQL + Spring Boot + Python ML + React (served by nginx).
+# Full stack: PostgreSQL + Spring Boot + Python ML + React (served by nginx) + Prometheus + Grafana.
 #   cp .env.example .env   (then edit secrets)
 #   docker compose up --build
-# Open http://localhost:5173
+# Open http://localhost:5173 (app), http://localhost:3000 (Grafana dashboard), http://localhost:9090 (Prometheus)
 
 services:
   postgres:
@@ -51,6 +51,33 @@ services:
         condition: service_healthy
     ports:
       - "5173:80"
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - backend
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      GRAFANA_DASHBOARDS: /var/lib/grafana/dashboards
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Read-only dashboard without logging in (local use only).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/securepay.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
 
 volumes:
   pgdata:

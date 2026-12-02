@@ -19,7 +19,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    distribution:
+      # Histogram buckets so Prometheus/Grafana can compute p50/p95/p99 across instances.
+      percentiles-histogram:
+        http.server.requests: true
+        securepay.payment.duration: true
+        securepay.risk.assessment.duration: true
+        securepay.ml.duration: true
+    tags:
+      application: securepay
   endpoint:
     health:
       # /actuator/health/readiness only reports UP after startup work (including demo seeding) has finished.
@@ -36,6 +46,8 @@ securepay:
   # Demo mode returns the simulated OTP in API responses so you can test without SMS/email.
   demo-mode: ${SECUREPAY_DEMO_MODE:true}
   cors-origins: ${CORS_ORIGINS:http://localhost:5173}
+  # When set, /actuator/prometheus needs "Authorization: Bearer <token>". Leave empty for local Docker/Prometheus.
+  metrics-token: ${METRICS_TOKEN:}
   jwt:
     # DEV ONLY. Set JWT_SECRET (at least 32 characters) for any shared deployment.
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdefghijkl}
@@ -82,3 +94,6 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/securepay}
     username: ${DB_USERNAME:securepay}
     password: ${DB_PASSWORD:securepay}
+    hikari:
+      # 10 (the default) starved 50 concurrent users: ~370 ms per request was spent waiting for a connection.
+      maximum-pool-size: ${DB_POOL_SIZE:20}

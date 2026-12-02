@@ -3,6 +3,7 @@ package com.securepay.fraud;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.fraud.FraudRuleService.Rules;
 import com.securepay.fraud.RiskModels.MlPrediction;
+import com.securepay.fraud.RiskModels.ModelReason;
 import com.securepay.fraud.RiskModels.RiskContext;
 import com.securepay.fraud.RiskModels.RiskResult;
 import com.securepay.fraud.RiskModels.RiskSignal;
@@ -44,6 +45,8 @@ public class RiskEngine {
     private static final int MIN_HISTORY = 3;
     /** Small payments are never "unusually large", whatever the average. */
     private static final BigDecimal LARGE_AMOUNT_FLOOR = new BigDecimal("1000");
+    /** The model's top reasons are recorded only when it flags the payment or is at least this sure. */
+    private static final double MODEL_REASON_MIN_PROBABILITY = 0.10;
 
     private final FraudRuleService ruleService;
     private final BankTransactionRepository txns;
@@ -241,24 +244,32 @@ public class RiskEngine {
 
         Double probability = null;
         String modelVersion = null;
+        List<ModelReason> modelReasons = List.of();
         Optional<FraudRule> mlRule = rules.enabled("ML_MODEL");
         if (mlRule.isPresent()) {
             Optional<MlPrediction> prediction = mlClient.predict(features);
             if (prediction.isPresent()) {
-                probability = prediction.get().probability();
-                modelVersion = prediction.get().modelVersion();
-                int points = (int) Math.round(probability * mlRule.get().getPoints());
+                MlPrediction p = prediction.get();
+                probability = p.probability();
+                modelVersion = p.modelVersion();
+                int max = mlRule.get().getPoints();
+                int points = (int) Math.round(probability * max);
+                // At or above its tuned threshold (<= 1% false positives) the model counts for at least half its weight.
+                if (p.flagged()) points = Math.max(points, (max + 1) / 2);
                 if (points > 0) {
                     signals.add(new RiskSignal("ML_MODEL", mlRule.get().getName(), points,
-                            "model " + modelVersion + " estimates a " + Math.round(probability * 100) + "% fraud probability"));
+                            "model " + modelVersion + " estimates a " + Math.round(probability * 100) + "% fraud probability"
+                                    + (p.flagged() ? " and flags this payment" : "")));
                 }
+                // Only explain predictions that mattered; small SHAP pushes on safe payments are noise.
+                if (p.flagged() || probability >= MODEL_REASON_MIN_PROBABILITY) modelReasons = p.reasons();
             }
         }
 
         int finalScore = Math.min(100, signals.stream().mapToInt(RiskSignal::points).sum());
         RiskLevel level = rules.level(finalScore);
         return new RiskResult(ruleScore, probability, modelVersion, finalScore, level, Rules.decisionFor(level),
-                List.copyOf(signals), features);
+                List.copyOf(signals), modelReasons, features);
     }
 
     private static RiskSignal signal(FraudRule rule, String detail) {

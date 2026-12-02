@@ -29,6 +29,14 @@ describe('RiskPanel', () => {
     expect(screen.getByText('OK')).toBeTruthy();
   });
 
+  it("lists the model's top SHAP reasons separately from the rule reasons", () => {
+    render(<RiskPanel risk={{ ...risk, modelReasons: ["Amount vs usual spend: 5.9× the sender's average", 'Recipient: first payment to this recipient'] }} />);
+    expect(screen.getByText(/Model's top reasons/)).toBeTruthy();
+    expect(screen.getByText('#1')).toBeTruthy();
+    expect(screen.getByText('Amount vs usual spend')).toBeTruthy();
+    expect(screen.getByText(/5\.9× the sender's average/)).toBeTruthy();
+  });
+
   it('renders nothing without an assessment', () => {
     const { container } = render(<RiskPanel risk={null} />);
     expect(container.innerHTML).toBe('');

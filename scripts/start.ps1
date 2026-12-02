@@ -87,7 +87,7 @@ if (-not $NoMl) {
         Write-Host '    ML service already running on port 8000' -ForegroundColor Yellow
     } else {
         Step 'Starting the ML service'
-        Start-Window 'SecurePay ML service :8000' $ml ".\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000"
+        Start-Window 'SecurePay ML service :8000' $ml ".\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000 --workers 2"
     }
 }
 
