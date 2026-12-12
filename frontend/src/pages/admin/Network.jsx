@@ -55,7 +55,7 @@ export default function Network() {
   };
 
   useEffect(() => {
-    if (form.account) explore(form.account);
+    if (form.account) explore(form.account); // eslint-disable-line react-hooks/set-state-in-effect
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pos = useMemo(() => (graph ? layout(graph.nodes) : {}), [graph]);

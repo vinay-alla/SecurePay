@@ -129,9 +129,8 @@ function LimitsDialog({ account, onClose }) {
 }
 
 function StatementDialog({ account, onClose }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  const [range, setRange] = useState({ from: monthAgo, to: today });
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [range, setRange] = useState(() => ({ from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today }));
   const [error, setError] = useState(null);
 
   const download = async () => {

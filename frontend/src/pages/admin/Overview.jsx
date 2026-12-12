@@ -21,8 +21,8 @@ function Pill({ label, value }) {
 
 function ReportExport() {
   const { toast } = useFeedback();
-  const today = new Date().toISOString().slice(0, 10);
-  const [range, setRange] = useState({ from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today });
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [range, setRange] = useState(() => ({ from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today }));
   const download = async () => {
     try {
       const res = await api(`/admin/reports/transactions?from=${range.from}&to=${range.to}`, { raw: true });

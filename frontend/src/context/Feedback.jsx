@@ -17,7 +17,6 @@ function Dialog({ dialog, onClose }) {
 
   // onClose is stable (useCallback), and dialog only changes when a new dialog opens.
   useEffect(() => {
-    setValue('');
     const el = dialog.prompt ? inputRef.current : confirmRef.current;
     el?.focus();
     const onKey = (e) => e.key === 'Escape' && onClose(dialog.prompt ? null : false);
@@ -80,7 +79,8 @@ export function FeedbackProvider({ children }) {
 
   const ask = useCallback((options) => new Promise((resolve) => {
     resolver.current = resolve;
-    setDialog(options);
+    // A fresh id remounts the dialog, so each prompt starts with an empty input.
+    setDialog({ ...options, id: Math.random().toString(36).slice(2) });
   }), []);
 
   const close = useCallback((result) => {
@@ -110,7 +110,7 @@ export function FeedbackProvider({ children }) {
           );
         })}
       </div>
-      {dialog && <Dialog dialog={dialog} onClose={close} />}
+      {dialog && <Dialog key={dialog.id} dialog={dialog} onClose={close} />}
     </FeedbackContext.Provider>
   );
 }
