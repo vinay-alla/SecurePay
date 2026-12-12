@@ -9,7 +9,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-86%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-87%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
@@ -47,7 +47,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 86 automated tests across three languages, GitHub Actions CI, CodeQL,
+  session revocation, per-IP rate limits, 87 automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -222,7 +222,7 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 51 | payment pipeline, every risk rule, PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 52 | payment pipeline, every risk rule (including the night-time rule), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
 | Frontend (Vitest, Testing Library) | 23 | API client, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
