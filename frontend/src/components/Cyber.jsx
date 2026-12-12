@@ -9,7 +9,7 @@ const FEED = [
   ['ok', 'OTP     verified on device d41f…         trust  GRANTED'],
   ['crit', 'TXN 77C0·A2  ₹90,000 → new acct @02:14  score 92  DECLINED'],
   ['warn', 'GRAPH   A→B→C→A loop within 24h          +20  FLAGGED'],
-  ['info', 'ML      random_forest p(fraud)=0.83      +25  layer 3'],
+  ['info', 'ML      lightgbm p(fraud)=0.83           +25  top: amount'],
   ['ok', 'LEDGER  Σdebits = Σcredits              recon  BALANCED'],
   ['warn', 'VELOCITY 5 payments / 10 min           +15  ESCALATED'],
   ['ok', 'CASE    CASE-7KQ2 resolved              false positive'],

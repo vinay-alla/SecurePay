@@ -9,7 +9,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-87%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
@@ -47,7 +47,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 87 automated tests across three languages, GitHub Actions CI, CodeQL,
+  session revocation, per-IP rate limits, 90 automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -200,6 +200,11 @@ rate, connection pool).
 2. After the first deploy, paste the ML service's URL into the app's `ML_URL` variable.
 3. Optional: set `RESEND_API_KEY` and `MAIL_FROM` (or `SMTP_*`) to email one-time codes. Without them codes are
    shown on screen, and addresses on test domains (`.local`, `.test`) always see them on screen.
+4. Check the live site end to end (health, web app, sign-in, ML reachable, a fraud scenario declined):
+
+   ```powershell
+   $env:REQUIRE_ML=1; $env:SMOKE_WAIT_SECONDS=120; node scripts/smoke-test.mjs https://your-app.onrender.com
+   ```
 
 Public demo mode (`SECUREPAY_PUBLIC_DEMO=true`) adds a banner with click-to-fill demo logins, wipes and re-seeds
 all data daily at 03:00 IST, rate-limits every API call per IP, and protects the shared logins: nobody can change
@@ -222,18 +227,21 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 52 | payment pipeline, every risk rule (including the night-time rule), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 55 | payment pipeline, every risk rule (including the night-time rule), PostgreSQL 16 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
 | Frontend (Vitest, Testing Library) | 23 | API client, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell
 cd backend; .\mvnw.cmd verify       # tests + coverage report in target/site/jacoco
-cd frontend; npm test
+cd frontend; npm run lint; npm test
 cd ml-service; .venv\Scripts\python -m pytest
 ```
 
-GitHub Actions runs all three suites on every push and publishes the coverage summary; CodeQL scans Java,
-JavaScript and Python weekly.
+GitHub Actions runs all three suites and ESLint on every push and publishes the coverage summary. A fourth job
+builds the exact Docker images Render deploys, starts them against PostgreSQL 16 with the `render.yaml` settings
+and runs [`scripts/smoke-test.mjs`](scripts/smoke-test.mjs): readiness, the web app and deep links, sign-in for
+both demo roles, the backend reaching the ML service, and an account-takeover simulation being declined. CodeQL
+scans Java, JavaScript and Python weekly.
 
 ## Security design
 
@@ -254,7 +262,7 @@ backend/        Spring Boot API: controller, service, fraud (risk engine), ledge
 frontend/       React app: pages/customer, pages/admin, components, context, services
 ml-service/     training/ (PaySim mapping, synthetic data, model comparison) and api/ (FastAPI + SHAP)
 observability/  Prometheus config and the provisioned Grafana dashboard
-scripts/        start/stop scripts and the load-test benchmark
+scripts/        start/stop scripts, the load-test benchmark and the deploy smoke test
 documentation/  problem statement, architecture, database design, API reference, performance
 docs/           screenshots and the demo GIF
 Dockerfile      all-in-one image for hosting (React build served by Spring Boot); render.yaml deploys it
@@ -268,7 +276,7 @@ API explorer at http://localhost:8080/swagger-ui.html when running.
 
 - Retrain on analyst case outcomes (feedback loop); SMS delivery for codes; WebAuthn passkeys
 - Hot merchant accounts: append-only credits with asynchronous balance aggregation (the next bottleneck)
-- Testcontainers PostgreSQL tests; Redis for distributed rate limiting; Kafka for alert fan-out
+- Redis for distributed rate limiting across several app instances; Kafka for alert fan-out
 
 ## License
 

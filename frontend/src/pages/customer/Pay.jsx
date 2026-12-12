@@ -155,7 +155,8 @@ export default function Pay() {
 
   // Arriving from a scanned QR code or a "Pay" button: look the payee up straight away.
   useEffect(() => {
-    if (params.get('to')) lookup(params.get('to'));
+    // Runs once on arrival; lookup() shows its spinner straight away, which is the intended first render.
+    if (params.get('to')) lookup(params.get('to')); // eslint-disable-line react-hooks/set-state-in-effect
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pay = async () => {

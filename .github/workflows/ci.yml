@@ -54,6 +54,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
 
@@ -76,3 +77,38 @@ jobs:
           python training/train.py
       - name: API and model tests
         run: python -m pytest -q
+
+  deploy-smoke:
+    name: deploy images (Docker + PostgreSQL smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images Render deploys
+        run: |
+          docker build -t securepay-app .
+          docker build -t securepay-ml ml-service
+      - name: Start PostgreSQL, the ML service and the app (same settings as render.yaml)
+        run: |
+          docker network create sp
+          docker run -d --name db --network sp -e POSTGRES_USER=securepay -e POSTGRES_PASSWORD=securepay \
+            -e POSTGRES_DB=securepay postgres:16-alpine
+          docker run -d --name ml --network sp -e WEB_CONCURRENCY=1 securepay-ml
+          docker run -d --name app --network sp -p 8080:8080 \
+            -e DATABASE_URL=postgres://securepay:securepay@db:5432/securepay -e DB_POOL_SIZE=5 \
+            -e JWT_SECRET=ci-only-secret-0123456789abcdef0123456789abcdef -e METRICS_TOKEN=ci-metrics \
+            -e SECUREPAY_PUBLIC_DEMO=true -e SECUREPAY_DEMO_MODE=true \
+            -e API_RATE_LIMIT=300 -e REGISTRATION_RATE_LIMIT=10 \
+            -e ML_ENABLED=true -e ML_URL=http://ml:8000 securepay-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Smoke test (health, web app, sign-in, ML, fraud scenario)
+        env:
+          SMOKE_WAIT_SECONDS: "240"
+          REQUIRE_ML: "1"
+        run: node scripts/smoke-test.mjs http://localhost:8080
+      - name: Container logs
+        if: failure()
+        run: |
+          docker logs app | tail -200
+          docker logs ml | tail -50

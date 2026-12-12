@@ -150,9 +150,14 @@ export default function Layout({ admin = false }) {
   const [counts, setCounts] = useState({ alerts: 0, requests: 0 });
   const [open, setOpen] = useState(false);
   const nav = admin ? adminNav : customerNav;
+  // Close the mobile menu whenever the route changes (adjusting state during render, not in an effect).
+  const [shownPath, setShownPath] = useState(location.pathname);
+  if (shownPath !== location.pathname) {
+    setShownPath(location.pathname);
+    setOpen(false);
+  }
 
   useEffect(() => {
-    setOpen(false);
     if (admin) return;
     api('/alerts/unread-count').then((r) => setCounts((c) => ({ ...c, alerts: r.count }))).catch(() => {});
     api('/pay/requests').then((r) => setCounts((c) => ({ ...c, requests: r.pendingIncoming }))).catch(() => {});

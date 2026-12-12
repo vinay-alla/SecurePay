@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api, initials, moneyShort } from '../services/api.js';
 import Icon from './icons.jsx';
@@ -150,7 +150,7 @@ export function usePin() {
   const { user, updateUser } = useAuth();
   const [state, setState] = useState(null);
   const stateRef = useRef(null);
-  stateRef.current = state;
+  useLayoutEffect(() => { stateRef.current = state; });
 
   const requestPin = useCallback((options) => new Promise((resolve, reject) => {
     setState({ mode: user?.pinSet ? 'pin' : 'setup', options, resolve, reject });

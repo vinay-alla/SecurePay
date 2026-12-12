@@ -1,5 +1,5 @@
 // Shared UI building blocks. Colours come from tokens in index.css, so everything works in dark mode too.
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { money } from '../services/api.js';
 import Icon from './icons.jsx';
 
@@ -269,7 +269,7 @@ export function Pager({ page, totalPages, onChange }) {
 export function Modal({ title, onClose, children, wide = false }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useLayoutEffect(() => { closeRef.current = onClose; });
   // Runs once per opening: callers usually pass an inline onClose, which must not re-trigger focus.
   useEffect(() => {
     const previous = document.activeElement;

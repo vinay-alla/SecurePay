@@ -3,6 +3,7 @@ import Icon from '../components/icons.jsx';
 import { Logo, PreferenceControls } from '../components/Layout.jsx';
 import PhoneMockup from '../components/PhoneMockup.jsx';
 import { DemoBanner } from '../components/DemoBanner.jsx';
+import { RadarShield, TerminalFeed } from '../components/Cyber.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const ways = [
@@ -101,8 +102,13 @@ export default function Landing() {
         <div className="blob -right-20 top-0 h-96 w-96 bg-indigo-600/40" />
         <div className="blob -left-20 bottom-0 h-80 w-80 bg-emerald-500/20" />
         <div className="relative mx-auto max-w-6xl px-4 md:px-8">
-          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-300">SecurePay Fraud Shield</p>
-          <h2 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight">Security that works before the money moves, not after</h2>
+          <div className="flex items-center justify-between gap-8">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wider text-emerald-300">SecurePay Fraud Shield</p>
+              <h2 className="mt-2 max-w-2xl text-3xl font-bold tracking-tight">Security that works before the money moves, not after</h2>
+            </div>
+            <div className="hidden shrink-0 md:block"><RadarShield size={150} /></div>
+          </div>
           <div className="mt-10 grid gap-6 md:grid-cols-2">
             {shield.map(([icon, title, text]) => (
               <div key={title} className="flex gap-4 rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
@@ -126,6 +132,8 @@ export default function Landing() {
               </div>
             ))}
           </div>
+          <TerminalFeed lines={6} className="mt-10" />
+          <p className="mt-2 text-xs text-slate-400">Sample events for illustration, not real customer data.</p>
         </div>
       </section>
 

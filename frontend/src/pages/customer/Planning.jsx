@@ -18,6 +18,7 @@ export default function Planning() {
   const [budgetForm, setBudgetForm] = useState({ category: 'FOOD', monthlyLimit: '' });
   const [goalOpen, setGoalOpen] = useState(false);
   const [goalForm, setGoalForm] = useState({ name: '', targetAmount: '', targetDate: '' });
+  const [tomorrow] = useState(() => new Date(Date.now() + 864e5).toISOString().slice(0, 10));
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
@@ -184,7 +185,7 @@ export default function Planning() {
           <form onSubmit={createGoal} className="space-y-4">
             <Field label="Name"><Input required maxLength={80} value={goalForm.name} onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })} placeholder="Emergency fund" /></Field>
             <Field label="Target amount"><Input type="number" min="1" step="0.01" required value={goalForm.targetAmount} onChange={(e) => setGoalForm({ ...goalForm, targetAmount: e.target.value })} /></Field>
-            <Field label="Target date (optional)"><Input type="date" min={new Date(Date.now() + 864e5).toISOString().slice(0, 10)} value={goalForm.targetDate} onChange={(e) => setGoalForm({ ...goalForm, targetDate: e.target.value })} /></Field>
+            <Field label="Target date (optional)"><Input type="date" min={tomorrow} value={goalForm.targetDate} onChange={(e) => setGoalForm({ ...goalForm, targetDate: e.target.value })} /></Field>
             <Button type="submit" className="w-full">Create goal</Button>
           </form>
         </Modal>
