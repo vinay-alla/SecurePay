@@ -64,9 +64,12 @@ async function login({ email, password }) {
 
 console.log(`SecurePay smoke test against ${base}${requireMl ? ' (ML required)' : ''}`);
 
-const ready = await waitUntilReady();
-check(ready.json?.status === 'UP', 'backend is ready (/actuator/health/readiness)', `HTTP ${ready.status} ${ready.text.slice(0, 80)}`);
-if (failures) process.exit(1);
+// The docker-compose nginx only forwards /api, so there readiness is checked on the backend's own port instead.
+if (process.env.SMOKE_VIA_NGINX !== '1') {
+  const ready = await waitUntilReady();
+  check(ready.json?.status === 'UP', 'backend is ready (/actuator/health/readiness)', `HTTP ${ready.status} ${ready.text.slice(0, 80)}`);
+  if (failures) process.exit(1);
+}
 
 const page = await call('/');
 check(page.status === 200 && page.text.includes('id="root"'), 'web app is served at /', `HTTP ${page.status}`);
@@ -96,12 +99,31 @@ if (a.token) {
   if (last) console.log(`        final step: ${last.status}, score ${last.score}, ${last.level}`);
 }
 
+/** Opens the live-update stream and waits for its first event, which also proves no proxy on the way buffers it. */
+async function liveStreamOpens(token) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 10_000);
+  try {
+    const res = await fetch(`${base}/api/live`, { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal });
+    const { value } = await res.body.getReader().read();
+    const text = new TextDecoder().decode(value);
+    return text.includes('event:ready') ? null : `HTTP ${res.status} ${text.slice(0, 80)}`;
+  } catch (e) {
+    return e.name === 'AbortError' ? 'no event within 10 s' : e.message;
+  } finally {
+    clearTimeout(timer);
+    stop.abort();
+  }
+}
+
 const d = await login(demo);
 check(d.token, `customer can sign in (${demo.email})`, d.error);
 if (d.token) {
   const accounts = await call('/api/accounts', { token: d.token });
   check(accounts.status === 200 && Array.isArray(accounts.json) && accounts.json.length > 0, 'customer sees their accounts',
     `HTTP ${accounts.status}`);
+  const problem = await liveStreamOpens(d.token);
+  check(!problem, 'live updates stream opens (/api/live)', problem);
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

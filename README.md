@@ -9,7 +9,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-107%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
@@ -43,11 +43,14 @@ behavioural analysis and machine learning) before any money moves, and every dec
   contacts, bills, virtual cards, scheduled payments, budgets; payment PIN with lockout; emailed one-time codes and
   authenticator-app (TOTP) sign-in with recovery codes;
   installable PWA; English, Telugu and Hindi; light and dark themes.
+- **Live, without refreshing.** Payments, money requests, alerts, support replies and fraud cases appear on every open
+  screen as they happen, over Server-Sent Events. Updates are sent only after the database commit, carry no balances,
+  and stop at once when a session is revoked; browsers reconnect by themselves and catch up.
 - **Fraud operations console.** Live overview, review queue, case management, money-flow network graph
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 90 automated tests across three languages, GitHub Actions CI, CodeQL,
+  session revocation, per-IP rate limits, 107 automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -89,7 +92,10 @@ flowchart LR
     ML["ML service<br/>FastAPI + LightGBM + SHAP"]
     DB[("PostgreSQL / H2<br/>Flyway migrations")]
 
-    UI -->|REST + JWT| SEC --> PAY --> RISK
+    UI -->|REST + JWT| SEC
+    LIVE["Live updates<br/>sent after commit"] -->|Server-Sent Events| UI
+    LEDGER --> LIVE
+    SEC --> PAY --> RISK
     RISK -->|features| ML
     ML -->|fraud probability| RISK
     RISK --> LEDGER --> DB
@@ -227,8 +233,8 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 55 | payment pipeline, every risk rule (including the night-time rule), PostgreSQL 16 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
-| Frontend (Vitest, Testing Library) | 23 | API client, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 63 | payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 16 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Frontend (Vitest, Testing Library) | 32 | API client, live stream (reconnect, fallback, burst handling), QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell

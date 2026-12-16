@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Button, Card, Empty, ErrorBanner, KeyValue, Loading, Modal, PageHeader, Pager, RiskBadge, Select, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 
 const STATUSES = ['COMPLETED', 'PENDING_VERIFICATION', 'HELD', 'DECLINED', 'FAILED', 'REVERSED'];
@@ -16,13 +17,14 @@ export default function AdminTransactions() {
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => {
+  const load = useCallback((quiet) => {
     const q = new URLSearchParams({ page, size: 25 });
     if (filter.status) q.set('status', filter.status);
     else if (filter.riskLevel) q.set('riskLevel', filter.riskLevel);
-    api(`/admin/transactions?${q}`).then(setData).catch(setError);
+    return api(`/admin/transactions?${q}`).then(setData).catch(quiet ? () => {} : setError);
   }, [filter, page]);
   useEffect(() => { load(); }, [load]);
+  useLive(['transactions'], load);
 
   const open = (t) => api(`/admin/transactions/${t.id}`).then(setSelected).catch(setError);
 

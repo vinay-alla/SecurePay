@@ -2,6 +2,7 @@ package com.securepay.service;
 
 import com.securepay.config.DataSeeder;
 import com.securepay.config.SecurePayProperties;
+import com.securepay.live.LiveUpdates;
 import com.securepay.security.RateLimitFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,19 +48,22 @@ public class DemoResetService {
     private final PinService pins;
     private final RateLimitFilter rateLimits;
     private final MailService mail;
+    private final LiveUpdates live;
     private final SecurePayProperties props;
     private final Clock clock;
     private final AtomicReference<Instant> lastReset = new AtomicReference<>();
     private volatile List<Map<String, Object>> ruleSnapshot = List.of();
 
     public DemoResetService(JdbcTemplate jdbc, TransactionTemplate tx, DataSeeder seeder, PinService pins,
-                            RateLimitFilter rateLimits, MailService mail, SecurePayProperties props, Clock clock) {
+                            RateLimitFilter rateLimits, MailService mail, LiveUpdates live,
+                            SecurePayProperties props, Clock clock) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.seeder = seeder;
         this.pins = pins;
         this.rateLimits = rateLimits;
         this.mail = mail;
+        this.live = live;
         this.props = props;
         this.clock = clock;
     }
@@ -99,6 +103,7 @@ public class DemoResetService {
         pins.forgetAll();
         rateLimits.reset();
         mail.reset();
+        live.recheckAll(); // everyone signed in before the reset no longer exists
         lastReset.set(clock.instant());
         log.info("Demo data reset in {} ms", System.currentTimeMillis() - started);
     }

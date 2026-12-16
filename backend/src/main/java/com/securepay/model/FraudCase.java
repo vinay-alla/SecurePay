@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -8,6 +9,7 @@ import java.time.Instant;
  * Investigation case. Lifecycle: OPEN -> INVESTIGATING -> RESOLVED (CONFIRMED_FRAUD or FALSE_POSITIVE) -> CLOSED.
  */
 @Entity
+@EntityListeners(LiveChangeListener.class)
 @Table(name = "fraud_cases")
 public class FraudCase {
 

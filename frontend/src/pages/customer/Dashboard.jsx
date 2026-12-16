@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Avatar from '../../components/Avatar.jsx';
@@ -7,6 +7,7 @@ import { usePin } from '../../components/Pin.jsx';
 import { Amount, Button, Card, Empty, ErrorBanner, Input, Loading, Notice, Progress, StatusBadge } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, dateTime, money, moneyShort, timeAgo } from '../../services/api.js';
 
@@ -110,13 +111,14 @@ export default function Dashboard() {
   const [balances, setBalances] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
+  const load = useCallback((quiet) =>
     Promise.all([api('/pay/profile'), api('/pay/contacts'), api('/pay/requests'), api('/transactions?size=6'),
       api('/analytics/summary?days=30'), api('/analytics/health')])
       .then(([profile, contacts, requests, txns, summary, health]) =>
         setData({ profile, contacts, requests, txns: txns.items, summary, health }))
-      .catch(setError);
-  }, []);
+      .catch(quiet ? () => {} : setError), []);
+  useEffect(() => { load(); }, [load]);
+  useLive(['transactions', 'requests'], load);
 
   if (error) return <ErrorBanner error={error} />;
   if (!data) return <Loading rows={6} />;

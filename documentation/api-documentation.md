@@ -29,6 +29,19 @@ Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErro
 Every `/api` call is rate limited per client IP when `API_RATE_LIMIT` is set (429 with `Retry-After`), sign-in
 and password-reset calls by `login-requests-per-minute`, and registrations by `REGISTRATION_RATE_LIMIT` per hour.
 
+## Live updates
+
+`GET /live` (any signed-in user) is an endless `text/event-stream`. Send the JWT in the `Authorization` header, so
+read it with `fetch`, not `EventSource`.
+
+| Event | Data | Meaning |
+|---|---|---|
+| `ready` | `{}` | Connected. After a reconnect, reload what is on screen. |
+| `change` | `{"topic", "alert"}` | Something changed: `transactions`, `accounts`, `requests`, `alerts`, `tickets` or `cases` (admins only). Re-read it through the normal endpoints. `alert` is the customer's own new alert, otherwise `null`. |
+
+A comment line every 20 seconds keeps the connection open. The stream ends when the token expires or is revoked.
+At most 30 streams per IP address and 500 in total; beyond that the answer is 503.
+
 ## Accounts
 
 | Method | Path | Notes |

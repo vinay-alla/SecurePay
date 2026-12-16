@@ -5,6 +5,7 @@ import Icon from '../../components/icons.jsx';
 import { usePin } from '../../components/Pin.jsx';
 import { Button, Card, Empty, ErrorBanner, Loading, StatusBadge, Tabs } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, moneyShort, newIdempotencyKey, timeAgo } from '../../services/api.js';
 import { NewRequestDialog, ReportDialog } from '../../components/PayDialogs.jsx';
 
@@ -62,8 +63,9 @@ export default function Requests() {
   const [reporting, setReporting] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api('/pay/requests').then(setData).catch(setError), []);
+  const load = useCallback((quiet) => api('/pay/requests').then(setData).catch(quiet ? () => {} : setError), []);
   useEffect(() => { load(); }, [load]);
+  useLive(['requests'], load);
 
   const pay = async (r) => {
     const key = newIdempotencyKey();

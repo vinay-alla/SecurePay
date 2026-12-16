@@ -18,6 +18,7 @@ React (Vite)  ──REST/JSON──▶  Spring Boot API  ──JDBC──▶  Po
 | `controller` | REST endpoints only; no business logic |
 | `service` | Use cases: auth, accounts, beneficiaries, transactions, alerts, audit, analytics, admin |
 | `fraud` | `RiskEngine` (rules + behaviour + ML), `FraudRuleService` (DB-configurable rules), `MlClient` |
+| `live` | `LiveChangeListener` (entity changes, sent after commit) and `LiveUpdates` (the open browser streams) |
 | `ledger` | `LedgerService`: row locking and double-entry posting |
 | `repository` | Spring Data JPA interfaces and JPQL queries |
 | `model` | JPA entities |
@@ -63,6 +64,11 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
   frozen or overdrawn account pay.
 - **Fault tolerance**: `MlClient` has an 800 ms timeout and returns empty on any error; the decision then uses
   rules and behaviour only.
+- **Server-Sent Events, not WebSocket**: updates only travel one way, and SSE is plain HTTP, so the same JWT filter,
+  proxies and rate limits apply.
+- **Live messages name what changed, not the new value**: the browser re-reads it through the normal API, so there is
+  one place that decides who may see what. They are triggered by JPA entity listeners and sent after commit, so no
+  payment path can forget to announce itself and a rolled-back payment is never announced.
 - **Audit log**: written in the same transaction as the action (so it exists only if the action happened),
   mapped as `@Immutable`, and protected by a PostgreSQL trigger that rejects UPDATE/DELETE.
 
@@ -80,7 +86,7 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 
 - Sessions are revoked with a per-user token version; there are no refresh tokens yet (sessions last 60 minutes).
 - One-time codes are shown on screen in demo mode instead of being emailed or texted.
-- The rate limiter and the scheduler are single-instance (use Redis and a distributed lock such as ShedLock
+- The rate limiter, the live-update streams and the scheduler are single-instance (use Redis and a distributed lock such as ShedLock
   to run several backend instances).
 - The system cash account is a single hot row for deposits/withdrawals; shard it if throughput matters.
 

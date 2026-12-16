@@ -83,7 +83,7 @@ public class AuthService {
         payIds.assignPayId(user);
         accountService.open(user, Account.Type.SAVINGS);
         devices.recordSeen(user.getId(), client.deviceId(), client.userAgent(), true);
-        loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()),
+        loginHistory.save(new LoginHistory(user.getId(), true, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()),
                 DeviceService.normalise(client.deviceId()), now));
         CodeService.Issued emailCode = codes.issue(user, Purpose.EMAIL_VERIFY, EMAIL_CODE_TTL);
         String shown = mail.deliverCode(user, "verify your email", emailCode.code(), EMAIL_CODE_TTL);
@@ -127,7 +127,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.FORBIDDEN, "This user has been disabled. Contact support.");
         }
         if (user.isLocked(now)) {
-            loginHistory.save(new LoginHistory(user.getId(), false, client.ipAddress(), shorten(client.userAgent()), device, now));
+            loginHistory.save(new LoginHistory(user.getId(), false, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()), device, now));
             long minutes = Math.max(1, Duration.between(now, user.getLockedUntil()).toMinutes() + 1);
             throw new ApiException(HttpStatus.LOCKED,
                     "Too many failed attempts. Sign-in is locked for about " + minutes + " more minute(s).");
@@ -169,11 +169,12 @@ public class AuthService {
     private AuthResponse completeLogin(User user, ClientInfo client, Instant now) {
         String device = DeviceService.normalise(client.deviceId());
         boolean newDevice = devices.recordSeen(user.getId(), device, client.userAgent(), false);
-        loginHistory.save(new LoginHistory(user.getId(), true, client.ipAddress(), shorten(client.userAgent()), device, now));
-        if (newDevice && user.getRole() == User.Role.CUSTOMER) {
+        loginHistory.save(new LoginHistory(user.getId(), true, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()), device, now));
+        // On the shared demo login every visitor is a "new device"; warning the others about each one is just noise.
+        if (newDevice && user.getRole() == User.Role.CUSTOMER && !demoAccounts.isShared(user)) {
             alerts.notify(user, "NEW_DEVICE_LOGIN", Alert.Severity.WARNING,
                     "A new device signed in to your account (" + summariseAgent(client.userAgent()) + ", IP "
-                            + client.ipAddress() + "). If this was not you, change your password and freeze your accounts.", null);
+                            + demoAccounts.visibleIp(client.ipAddress()) + "). If this was not you, change your password and freeze your accounts.", null);
         }
         audit.log(user.getEmail(), "LOGIN_SUCCESS", "user:" + user.getId(), newDevice ? "new device" : null);
         return AuthResponse.session(jwt.issue(user), jwt.expirationSeconds(), UserDto.of(user), newDevice, null, null);
@@ -181,7 +182,7 @@ public class AuthService {
 
     private void recordFailure(User user, ClientInfo client, String device, Instant now) {
         int attempts = user.getFailedLoginAttempts() + 1;
-        loginHistory.save(new LoginHistory(user.getId(), false, client.ipAddress(), shorten(client.userAgent()), device, now));
+        loginHistory.save(new LoginHistory(user.getId(), false, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()), device, now));
         audit.log(user.getEmail(), "LOGIN_FAILED", "user:" + user.getId(), "attempt=" + attempts);
         int max = props.security().maxFailedLogins();
         if (demoAccounts.isShared(user)) return; // shared public-demo login: a stranger must not lock it for everyone

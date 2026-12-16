@@ -1,10 +1,12 @@
 package com.securepay.model;
 
+import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
 @Entity
+@EntityListeners(LiveChangeListener.class)
 @Table(name = "support_tickets")
 public class SupportTicket {
 

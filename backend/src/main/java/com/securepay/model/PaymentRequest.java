@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -7,6 +8,7 @@ import java.time.Instant;
 
 /** A "collect" request: requester asks payer for money. Only the payer can pay it, with their PIN. */
 @Entity
+@EntityListeners(LiveChangeListener.class)
 @Table(name = "payment_requests")
 public class PaymentRequest {
 

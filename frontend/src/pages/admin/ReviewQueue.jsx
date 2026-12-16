@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Button, Card, Empty, ErrorBanner, Input, Loading, Notice, PageHeader } from '../../components/ui.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 
 function ReviewCard({ txn, onDecided }) {
@@ -61,8 +62,9 @@ export default function ReviewQueue() {
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api('/admin/transactions?status=HELD&size=50').then((r) => setItems(r.items)).catch(setError), []);
+  const load = useCallback((quiet) => api('/admin/transactions?status=HELD&size=50').then((r) => setItems(r.items)).catch(quiet ? () => {} : setError), []);
   useEffect(() => { load(); }, [load]);
+  useLive(['transactions'], load);
 
   return (
     <>

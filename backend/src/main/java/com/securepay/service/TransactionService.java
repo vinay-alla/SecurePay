@@ -614,6 +614,11 @@ public class TransactionService {
     /** Side effects of money actually leaving a customer account. */
     private void onCompleted(BankTransaction t) {
         if (RiskEngine.isOutgoing(t.getType())) budgets.afterSpend(t);
+        User payee = t.getToAccount() == null ? null : t.getToAccount().getUser();
+        if (t.getType() == Type.TRANSFER && payee != null && !payee.getId().equals(t.getInitiatedBy().getId())) {
+            alerts.notify(payee, "MONEY_RECEIVED", Alert.Severity.INFO, "You received \u20B9" + t.getAmount().toPlainString()
+                    + " from " + t.getInitiatedBy().getFullName() + ".", t.getId());
+        }
     }
 
     /**

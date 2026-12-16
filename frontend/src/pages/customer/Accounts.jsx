@@ -4,6 +4,7 @@ import Icon from '../../components/icons.jsx';
 import { usePin } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, Modal, Notice, PageHeader, Progress, Select, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, money, newIdempotencyKey } from '../../services/api.js';
 
@@ -169,8 +170,9 @@ export default function Accounts() {
   const [dialog, setDialog] = useState(null);
   const [newType, setNewType] = useState('CURRENT');
 
-  const load = useCallback(() => api('/accounts').then(setAccounts).catch(setError), []);
+  const load = useCallback((quiet) => api('/accounts').then(setAccounts).catch(quiet ? () => {} : setError), []);
   useEffect(() => { load(); }, [load]);
+  useLive(['accounts'], load);
 
   const open = async () => {
     setError(null);

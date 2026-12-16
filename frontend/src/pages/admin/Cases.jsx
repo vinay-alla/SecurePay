@@ -4,6 +4,7 @@ import Icon from '../../components/icons.jsx';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Amount, Button, Card, Empty, ErrorBanner, Field, KeyValue, Loading, Modal, PageHeader, Pager, Select, StatCard, StatusBadge, Tabs, Textarea, Toggle } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 
 const priorityTone = {
@@ -22,10 +23,12 @@ export default function Cases() {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    api(`/admin/cases?status=${status}&page=${page}&size=25`).then(setData).catch(setError);
-    api('/admin/cases/stats').then(setStats).catch(() => {});
-  }, [status, page]);
+  const load = useCallback((quiet) => Promise.all([
+    api(`/admin/cases?status=${status}&page=${page}&size=25`).then(setData).catch(quiet ? () => {} : setError),
+    api('/admin/cases/stats').then(setStats).catch(() => {}),
+  ]), [status, page]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['cases'], load);
 
   return (
     <>
@@ -80,7 +83,8 @@ export function CaseDetail() {
   const [resolution, setResolution] = useState({ resolution: 'CONFIRMED_FRAUD', note: '', freezeAccounts: false });
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api(`/admin/cases/${id}`).then(setDetail).catch(setError), [id]);
+  const load = useCallback((quiet) => api(`/admin/cases/${id}`).then(setDetail).catch(quiet ? () => {} : setError), [id]);
+  useLive(['cases', 'transactions'], load);
   useEffect(() => {
     load();
     api('/admin/analysts').then(setAnalysts).catch(() => {});

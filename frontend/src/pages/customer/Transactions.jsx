@@ -5,6 +5,7 @@ import OtpForm from '../../components/OtpForm.jsx';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Amount, Button, Card, Empty, ErrorBanner, KeyValue, Loading, PageHeader, Pager, RiskBadge, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 import { NewTicketDialog } from './Support.jsx';
@@ -20,9 +21,9 @@ export default function Transactions() {
   const [error, setError] = useState(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    api(`/transactions?page=${page}&size=20`).then(setData).catch(setError);
-  }, [page]);
+  const load = useCallback((quiet) => api(`/transactions?page=${page}&size=20`).then(setData).catch(quiet ? () => {} : setError), [page]);
+  useEffect(() => { load(); }, [load]);
+  useLive(['transactions'], load);
 
   return (
     <>
@@ -81,8 +82,9 @@ export function TransactionDetail() {
   const [error, setError] = useState(null);
   const [reporting, setReporting] = useState(false);
 
-  const load = useCallback(() => api(`/transactions/${id}`).then(setDetail).catch(setError), [id]);
+  const load = useCallback((quiet) => api(`/transactions/${id}`).then(setDetail).catch(quiet ? () => {} : setError), [id]);
   useEffect(() => { load(); }, [load]);
+  useLive(['transactions'], load);
 
   if (error) return <ErrorBanner error={error} />;
   if (!detail) return <Loading rows={6} />;

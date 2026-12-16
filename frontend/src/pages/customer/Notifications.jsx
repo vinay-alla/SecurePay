@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Empty, ErrorBanner, Loading, PageHeader, Pager } from '../../components/ui.jsx';
 import { api, dateTime } from '../../services/api.js';
+import { useLive } from '../../context/Live.jsx';
 import Icon from '../../components/icons.jsx';
 
 const dot = { INFO: 'bg-sky-500', WARNING: 'bg-amber-500', CRITICAL: 'bg-rose-600' };
@@ -11,8 +12,9 @@ export default function Notifications() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api(`/alerts?page=${page}&size=20`).then(setData).catch(setError), [page]);
+  const load = useCallback((quiet) => api(`/alerts?page=${page}&size=20`).then(setData).catch(quiet ? () => {} : setError), [page]);
   useEffect(() => { load(); }, [load]);
+  useLive(['alerts'], load);
 
   const readAll = async () => {
     await api('/alerts/read-all', { method: 'POST' }).catch(setError);

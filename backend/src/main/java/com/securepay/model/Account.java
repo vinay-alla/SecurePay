@@ -1,11 +1,13 @@
 package com.securepay.model;
 
+import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
+@EntityListeners(LiveChangeListener.class)
 @Table(name = "accounts")
 public class Account {
 

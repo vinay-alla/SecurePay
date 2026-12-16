@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Empty, ErrorBanner, Field, Loading, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime } from '../../services/api.js';
 
 export default function SupportDesk() {
@@ -13,8 +14,11 @@ export default function SupportDesk() {
   const [status, setStatus] = useState('IN_PROGRESS');
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api(`/admin/tickets?openOnly=${openOnly}&size=50`).then((r) => setList(r.items)).catch(setError), [openOnly]);
+  const load = useCallback((quiet) => api(`/admin/tickets?openOnly=${openOnly}&size=50`).then((r) => setList(r.items)).catch(quiet ? () => {} : setError), [openOnly]);
   useEffect(() => { load(); }, [load]);
+  // Also refresh the open conversation, unless the agent has switched to another ticket meanwhile.
+  useLive(['tickets'], () => Promise.all([load(true), selected
+    && api(`/admin/tickets/${selected.ticket.id}`).then((d) => setSelected((s) => (s?.ticket.id === d.ticket.id ? d : s)))]));
 
   const open = async (id) => {
     setSelected(await api(`/admin/tickets/${id}`));

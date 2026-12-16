@@ -1,5 +1,7 @@
 package com.securepay.exception;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -68,6 +71,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNoResource() {
         return body(HttpStatus.NOT_FOUND, "Not found", null);
+    }
+
+    /** A browser closing its live stream is normal and nobody is left to answer; any other I/O error is a real one. */
+    @ExceptionHandler(IOException.class)
+    public ResponseEntity<Map<String, Object>> handleIo(IOException ex, HttpServletRequest request) {
+        return request.getDispatcherType() == DispatcherType.ASYNC ? null : handleOther(ex);
     }
 
     @ExceptionHandler(Exception.class)
