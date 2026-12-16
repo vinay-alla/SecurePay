@@ -50,6 +50,11 @@ public class LiveChangeListener {
     }
 
     private void changed(Object entity) {
+        // Analysts only: a reported scammer must not learn that a case about them was opened.
+        if (entity instanceof FraudCase) {
+            admins("cases");
+            return;
+        }
         switch (entity) {
             case BankTransaction t -> {
                 send(t.getInitiatedBy(), new Message("transactions", null));
@@ -62,8 +67,6 @@ public class LiveChangeListener {
                 send(r.getRequester(), new Message("requests", null));
                 send(r.getPayer(), new Message("requests", null));
             }
-            // Analysts only: a reported scammer must not learn that a case about them was opened.
-            case FraudCase c -> admins("cases");
             case SupportTicket t -> {
                 send(t.getUser(), new Message("tickets", null));
                 admins("tickets");
