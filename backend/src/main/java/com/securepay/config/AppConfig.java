@@ -1,5 +1,6 @@
 package com.securepay.config;
 
+import io.micrometer.observation.ObservationPredicate;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -7,6 +8,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -30,6 +32,13 @@ public class AppConfig {
     @Bean
     public SecureRandom secureRandom() {
         return new SecureRandom();
+    }
+
+    /** Live streams last for minutes or hours; timing them as requests would ruin the latency charts. */
+    @Bean
+    public ObservationPredicate skipLiveStreams() {
+        return (name, context) -> !(context instanceof ServerRequestObservationContext http
+                && http.getCarrier().getRequestURI().startsWith("/api/live"));
     }
 
     @Bean

@@ -124,6 +124,23 @@ class PublicDemoTest {
     }
 
     @Test
+    void visitorsNeverSeeEachOthersIpAddress() {
+        ClientInfo visitor = new ClientInfo("203.0.113.9", "JUnit", "visitor-" + UUID.randomUUID());
+        Long demo = users.findByEmailIgnoreCase("demo@securepay.local").orElseThrow().getId();
+        Integer alertsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM alerts WHERE user_id = ?", Integer.class, demo);
+
+        auth.login(new LoginRequest("demo@securepay.local", "Demo@12345"), visitor);
+        String email = "ip-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
+        auth.register(new RegisterRequest("Visitor", email, PASSWORD), CLIENT);
+        auth.login(new LoginRequest(email, PASSWORD), visitor); // new device: the admin login can read this alert
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM alerts WHERE user_id = ?", Integer.class, demo)).isEqualTo(alertsBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM alerts WHERE type = 'NEW_DEVICE_LOGIN' AND message LIKE '%IP hidden%'", Integer.class)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM alerts WHERE message LIKE '%203.0.113.9%'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE ip_address = '203.0.113.9'", Integer.class)).isZero();
+    }
+
+    @Test
     void dailyResetWipesVisitorDataAndRestoresTheDemo() {
         String email = "visitor-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
         Long visitor = auth.register(new RegisterRequest("Visitor", email, PASSWORD), CLIENT).user().id();

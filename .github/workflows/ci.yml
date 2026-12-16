@@ -93,7 +93,7 @@ jobs:
           docker run -d --name db --network sp -e POSTGRES_USER=securepay -e POSTGRES_PASSWORD=securepay \
             -e POSTGRES_DB=securepay postgres:16-alpine
           docker run -d --name ml --network sp -e WEB_CONCURRENCY=1 securepay-ml
-          docker run -d --name app --network sp -p 8080:8080 \
+          docker run -d --name app --network sp --network-alias backend -p 8080:8080 \
             -e DATABASE_URL=postgres://securepay:securepay@db:5432/securepay -e DB_POOL_SIZE=5 \
             -e JWT_SECRET=ci-only-secret-0123456789abcdef0123456789abcdef -e METRICS_TOKEN=ci-metrics \
             -e SECUREPAY_PUBLIC_DEMO=true -e SECUREPAY_DEMO_MODE=true \
@@ -107,6 +107,11 @@ jobs:
           SMOKE_WAIT_SECONDS: "240"
           REQUIRE_ML: "1"
         run: node scripts/smoke-test.mjs http://localhost:8080
+      - name: Same checks through nginx, as in docker-compose (live updates must not be buffered)
+        run: |
+          docker build -t securepay-web frontend
+          docker run -d --name web --network sp -p 8081:80 securepay-web
+          SMOKE_VIA_NGINX=1 node scripts/smoke-test.mjs http://localhost:8081
       - name: Container logs
         if: failure()
         run: |

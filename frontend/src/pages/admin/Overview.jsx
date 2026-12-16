@@ -4,6 +4,7 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 
 import Icon from '../../components/icons.jsx';
 import { Button, Card, Empty, ErrorBanner, Field, Input, Loading, Notice, PageHeader, StatCard, riskColors } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 
 const sevDot = { WARNING: 'bg-amber-500', CRITICAL: 'bg-rose-600', INFO: 'bg-sky-500' };
@@ -55,17 +56,18 @@ export default function Overview() {
   const [recon, setRecon] = useState(null);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => {
-    api('/admin/stats').then(setStats).catch(setError);
-    api('/admin/health').then(setHealth).catch(() => {});
-    api('/admin/alerts?size=12').then((r) => setAlerts(r.items)).catch(setError);
-  }, []);
+  const load = useCallback((quiet) => Promise.all([
+    api('/admin/stats').then(setStats).catch(quiet ? () => {} : setError),
+    api('/admin/health').then(setHealth).catch(() => {}),
+    api('/admin/alerts?size=12').then((r) => setAlerts(r.items)).catch(quiet ? () => {} : setError),
+  ]), []);
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 10000); // simple polling keeps the fraud feed fresh
+    const timer = setInterval(() => load(true), 60_000); // database, ML and scheduler health send no updates
     return () => clearInterval(timer);
   }, [load]);
+  useLive(['transactions', 'alerts', 'cases', 'tickets'], load);
 
   if (!stats) return error ? <ErrorBanner error={error} /> : <Loading rows={6} />;
   const risk = Object.entries(stats.byRiskLevel).map(([level, count]) => ({ level, count }));
@@ -73,7 +75,7 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader icon="gauge" title="Fraud operations" subtitle="Live view. Refreshes every 10 seconds." />
+      <PageHeader icon="gauge" title="Fraud operations" subtitle="Payments, alerts and cases appear here as they happen." />
       <ErrorBanner error={error} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Customers" value={stats.customers} icon="users" />

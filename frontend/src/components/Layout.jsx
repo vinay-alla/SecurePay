@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLive, useLiveStatus } from '../context/Live.jsx';
 import { LANGUAGES, usePreferences } from '../context/Preferences.jsx';
 import { api, initials } from '../services/api.js';
 import { DemoBanner } from './DemoBanner.jsx';
@@ -143,6 +144,18 @@ function UserMenu({ admin }) {
   );
 }
 
+function LiveStatus() {
+  const { t } = usePreferences();
+  const connected = useLiveStatus();
+  return (
+    <span role="status" title={t(connected ? 'top.live.on' : 'top.live.off')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${connected ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
+      <span className={`h-2 w-2 rounded-full ${connected ? 'bg-secure animate-pulse-dot' : 'bg-slate-400'}`} />
+      {t(connected ? 'top.live' : 'top.connecting')}
+    </span>
+  );
+}
+
 export default function Layout({ admin = false }) {
   const { user } = useAuth();
   const { t } = usePreferences();
@@ -157,11 +170,12 @@ export default function Layout({ admin = false }) {
     setOpen(false);
   }
 
-  useEffect(() => {
-    if (admin) return;
-    api('/alerts/unread-count').then((r) => setCounts((c) => ({ ...c, alerts: r.count }))).catch(() => {});
-    api('/pay/requests').then((r) => setCounts((c) => ({ ...c, requests: r.pendingIncoming }))).catch(() => {});
-  }, [location.pathname, admin]);
+  const loadCounts = useCallback(() => (admin ? null : Promise.all([
+    api('/alerts/unread-count').then((r) => setCounts((c) => ({ ...c, alerts: r.count }))).catch(() => {}),
+    api('/pay/requests').then((r) => setCounts((c) => ({ ...c, requests: r.pendingIncoming }))).catch(() => {}),
+  ])), [admin]);
+  useEffect(() => { loadCounts(); }, [location.pathname, loadCounts]);
+  useLive(['alerts', 'requests'], loadCounts);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -244,6 +258,7 @@ export default function Layout({ admin = false }) {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <LiveStatus />
             <div className="hidden sm:block"><PreferenceControls /></div>
             {!admin && (
               <Link to="/app/notifications" className="relative rounded-full p-2 text-slate-600 hover:bg-slate-100" aria-label={`${t('nav.notifications')} (${counts.alerts})`}>

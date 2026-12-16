@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
 import { Button, Card, Empty, ErrorBanner, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Tabs, Textarea } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, dateTime, money } from '../../services/api.js';
 
@@ -72,8 +73,9 @@ function TicketThread({ ticketId, onBack }) {
   const { toast } = useFeedback();
   const [detail, setDetail] = useState(null);
   const [reply, setReply] = useState('');
-  const load = useCallback(() => api(`/support/tickets/${ticketId}`).then(setDetail).catch((e) => toast(e, 'error')), [ticketId, toast]);
+  const load = useCallback((quiet) => api(`/support/tickets/${ticketId}`).then(setDetail).catch((e) => { if (!quiet) toast(e, 'error'); }), [ticketId, toast]);
   useEffect(() => { load(); }, [load]);
+  useLive(['tickets'], load);
 
   const send = async (e) => {
     e.preventDefault();
@@ -178,7 +180,8 @@ export default function Support() {
   const [creating, setCreating] = useState(false);
   const [expanded, setExpanded] = useState(null);
 
-  const load = useCallback(() => api('/support/tickets').then(setTickets).catch(() => setTickets([])), []);
+  const load = useCallback((quiet) => api('/support/tickets').then(setTickets).catch(() => { if (!quiet) setTickets([]); }), []);
+  useLive(['tickets'], load);
   useEffect(() => {
     api('/support/faq').then(setFaq).catch(() => {});
     load();

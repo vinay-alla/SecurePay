@@ -4,6 +4,7 @@ import Avatar from '../../components/Avatar.jsx';
 import Icon from '../../components/icons.jsx';
 import { Button, Card, Empty, ErrorBanner, Input, Loading, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
+import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, moneyShort, timeAgo } from '../../services/api.js';
 import { NewRequestDialog, ReportDialog } from '../../components/PayDialogs.jsx';
 
@@ -13,7 +14,9 @@ export default function People() {
   const [q, setQ] = useState('');
   const [error, setError] = useState(null);
 
-  useEffect(() => { api('/pay/contacts').then(setContacts).catch(setError); }, []);
+  const load = useCallback((quiet) => api('/pay/contacts').then(setContacts).catch(quiet ? () => {} : setError), []);
+  useEffect(() => { load(); }, [load]);
+  useLive(['transactions', 'requests'], load);
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -70,9 +73,10 @@ export function PersonThread() {
   const [reporting, setReporting] = useState(false);
   const end = useRef(null);
 
-  const load = useCallback(() => api(`/pay/contacts/${id}`).then(setData).catch(setError), [id]);
+  const load = useCallback((quiet) => api(`/pay/contacts/${id}`).then(setData).catch(quiet ? () => {} : setError), [id]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [data]);
+  useLive(['transactions', 'requests'], load);
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [data?.payments.length, data?.requests.length]);
 
   const items = useMemo(() => {
     if (!data) return [];

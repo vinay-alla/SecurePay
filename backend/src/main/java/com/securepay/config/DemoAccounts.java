@@ -31,6 +31,14 @@ public class DemoAccounts {
         return publicDemo && user.getEmail() != null && shared.contains(user.getEmail().toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * The address to store for a sign-in. Everyone using a public demo can open the shared logins, including the
+     * admin one, so no visitor's IP address is kept there for the others to read.
+     */
+    public String visibleIp(String ip) {
+        return publicDemo ? "hidden" : ip;
+    }
+
     /** Throws 403 when the user is a shared demo login on a public demo. */
     public void guard(User user, String what) {
         if (isShared(user)) {
