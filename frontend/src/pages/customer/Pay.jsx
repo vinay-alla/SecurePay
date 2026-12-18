@@ -18,7 +18,7 @@ const MODES = [
 /** Big "₹ amount" input in the middle of the screen, payment-app style. */
 function AmountInput({ value, onChange }) {
   const ref = useRef(null);
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => { ref.current?.focus(); }, []);
   return (
     <div className="flex items-center justify-center gap-1">
       <span className="text-3xl font-semibold text-slate-400">₹</span>

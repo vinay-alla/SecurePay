@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLive, useLiveStatus } from '../context/Live.jsx';
 import { LANGUAGES, usePreferences } from '../context/Preferences.jsx';
@@ -271,7 +272,7 @@ export default function Layout({ admin = false }) {
         </header>
         <div className="border-b border-slate-200 bg-surface px-4 py-2 sm:hidden"><PreferenceControls compact /></div>
         <main id="main" className={`mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8 animate-in ${admin ? '' : 'pb-28 md:pb-8'}`} key={location.pathname}>
-          <Outlet />
+          <ErrorBoundary><Outlet /></ErrorBoundary>
         </main>
       </div>
 

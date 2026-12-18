@@ -21,7 +21,7 @@ function Assistant() {
   const [busy, setBusy] = useState(false);
   const end = useRef(null);
 
-  useEffect(() => end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), [messages]);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [messages]);
 
   const ask = async (question) => {
     const q = question.trim();
