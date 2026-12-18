@@ -17,7 +17,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/vinay-alla/SecurePay)
-<!-- Live demo: add the Render URL here after the first deploy, e.g. **[Live demo](https://securepay-xxxx.onrender.com)** -->
+**[Open the live demo](https://securepay-d72d.onrender.com)** · demo logins are on the sign-in page · after a quiet spell the first visit takes about a minute
 
 <img src="docs/demo.gif" alt="An analyst runs an attack in the simulation lab; the payment is blocked with score 100 and the analyst reviews the case with rule and SHAP reasons" width="880">
 
@@ -215,7 +215,7 @@ rate, connection pool).
 Public demo mode (`SECUREPAY_PUBLIC_DEMO=true`) adds a banner with click-to-fill demo logins, wipes and re-seeds
 all data daily at 03:00 IST, rate-limits every API call per IP, and protects the shared logins: nobody can change
 their password, PIN or 2-step settings or lock them out. Free services sleep after 15 idle minutes, so the first
-visit takes about a minute.
+visit takes about a minute. The ML service sleeps too: until it wakes, payments are scored by rules and behaviour only.
 
 ## Try the fraud protection
 
