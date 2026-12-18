@@ -76,7 +76,7 @@ export function PersonThread() {
   const load = useCallback((quiet) => api(`/pay/contacts/${id}`).then(setData).catch(quiet ? () => {} : setError), [id]);
   useEffect(() => { load(); }, [load]);
   useLive(['transactions', 'requests'], load);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [data?.payments.length, data?.requests.length]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [data?.payments.length, data?.requests.length]);
 
   const items = useMemo(() => {
     if (!data) return [];

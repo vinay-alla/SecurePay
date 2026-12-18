@@ -9,9 +9,9 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-107%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-109%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot 3.4](https://img.shields.io/badge/Spring%20Boot-3.4-6db33f)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
 ![LightGBM](https://img.shields.io/badge/ML-LightGBM%20%2B%20SHAP-f7931e)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -50,7 +50,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 107 automated tests across three languages, GitHub Actions CI, CodeQL,
+  session revocation, per-IP rate limits, 109 automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -82,7 +82,7 @@ flowchart LR
     subgraph Client
         UI["React 18 PWA<br/>customer app + admin console"]
     end
-    subgraph Backend["Spring Boot 3.4 (Java 21)"]
+    subgraph Backend["Spring Boot 3.5 (Java 21)"]
         SEC["Spring Security<br/>JWT, rate limit, PIN"]
         PAY["Payment services<br/>Pay IDs, requests, cards, bills"]
         RISK["Risk engine<br/>limits, rules, behaviour"]
@@ -173,7 +173,7 @@ signal among fifteen: rules catch the clear-cut patterns, the model scores the g
 
 ## Quick start (Windows)
 
-Needs **Java 21**, **Node.js 20+** and (optionally) **Python 3.11+**:
+Needs **Java 21**, **Node.js 22+** and (optionally) **Python 3.11+**:
 
 ```powershell
 winget install EclipseAdoptium.Temurin.21.JDK
@@ -234,7 +234,7 @@ Sign in as the demo customer:
 | Suite | Tests | What it covers |
 |---|---|---|
 | Backend (JUnit 5, Spring Boot Test, MockMvc) | 63 | payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 16 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
-| Frontend (Vitest, Testing Library) | 32 | API client, live stream (reconnect, fallback, burst handling), QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
+| Frontend (Vitest, Testing Library) | 34 | API client, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell

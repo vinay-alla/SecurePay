@@ -47,7 +47,7 @@ public class PinService {
     private final com.securepay.config.DemoAccounts demoAccounts;
 
     public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock,
-                      com.securepay.config.DemoAccounts demoAccounts) {
+                      java.security.SecureRandom random, com.securepay.config.DemoAccounts demoAccounts) {
         this.users = users;
         this.demoAccounts = demoAccounts;
         // PINs use BCrypt cost 10 (passwords use 12). A PIN has at most a million values, so its real
@@ -58,7 +58,7 @@ public class PinService {
         this.audit = audit;
         this.clock = clock;
         byte[] key = new byte[32];
-        new java.security.SecureRandom().nextBytes(key);
+        random.nextBytes(key);
         this.cacheKey = new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256");
     }
 
