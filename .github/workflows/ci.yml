@@ -22,6 +22,8 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Retry the Maven download when Maven Central is rate-limiting (mvnw uses wget)
+        run: printf 'tries = 15\nwaitretry = 30\nretry_on_http_error = 429,500,502,503,504\n' >> ~/.wgetrc
       - name: Build, test and measure coverage
         run: ./mvnw -B verify
       - name: Coverage summary

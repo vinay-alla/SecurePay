@@ -4,6 +4,7 @@
 # Shell scripts must keep LF or they fail on Linux/macOS (CI, Docker).
 mvnw text eol=lf
 *.sh text eol=lf
+maven.config text eol=lf
 
 # Windows scripts keep CRLF.
 *.cmd text eol=crlf

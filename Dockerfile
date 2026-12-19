@@ -11,6 +11,8 @@ RUN npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS backend
 WORKDIR /app
+# .mvn/maven.config makes Maven keep retrying (for about 3 minutes) when Maven Central is rate-limiting.
+COPY backend/.mvn/maven.config .mvn/
 COPY backend/pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY backend/src ./src
