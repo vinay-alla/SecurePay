@@ -1,5 +1,7 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
+# .mvn/maven.config makes Maven keep retrying (for about 3 minutes) when Maven Central is rate-limiting.
+COPY .mvn/maven.config .mvn/
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src ./src
