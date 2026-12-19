@@ -97,7 +97,7 @@ export function TransactionDetail() {
                     <Button variant="secondary" icon="flag" onClick={() => setReporting(true)}>Report a problem</Button>
                     <Link to="/app/transactions" className="inline-flex items-center rounded-lg px-3 py-2 text-sm text-brand-700 hover:bg-brand-50">Back</Link>
                   </div>} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Details" action={<StatusBadge status={x.status} />}>
           <KeyValue rows={[
             ['Reference', <span key="r" className="tabular">{x.reference}</span>],

@@ -305,8 +305,9 @@ export function KeyValue({ rows }) {
     <dl className="divide-y divide-slate-100 text-sm">
       {rows.filter(Boolean).map(([k, v]) => (
         <div key={k} className="flex justify-between gap-4 py-2">
-          <dt className="text-slate-500">{k}</dt>
-          <dd className="text-right text-slate-900">{v ?? '-'}</dd>
+          <dt className="shrink-0 text-slate-500">{k}</dt>
+          {/* References and emails are one long word: let them wrap instead of widening the page. */}
+          <dd className="min-w-0 wrap-anywhere text-right text-slate-900">{v ?? '-'}</dd>
         </div>
       ))}
     </dl>

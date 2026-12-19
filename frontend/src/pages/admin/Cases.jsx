@@ -124,11 +124,11 @@ export function CaseDetail() {
       <PageHeader title={<span className="flex items-center gap-3"><span className="tabular">{c.caseNumber}</span><Priority value={c.priority} /></span>}
                   subtitle={c.summary}
                   action={<div className="flex items-center gap-2"><StatusBadge status={c.status} /><Link to="/admin/cases" className="text-sm text-brand-700">All cases</Link></div>} />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {txn && (
             <Card title="Flagged transaction" action={<StatusBadge status={txn.status} />}>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <p className="tabular text-2xl font-semibold text-slate-900">{money(txn.amount)}</p>
                   <KeyValue rows={[

@@ -98,7 +98,7 @@ export default function Cards() {
         <div className="space-y-4">
           {visible.map((c) => (
             <Card key={c.id}>
-              <div className="grid gap-6 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <CardFace card={c} />
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">

@@ -88,7 +88,7 @@ export default function Planning() {
   return (
     <>
       <PageHeader icon="target" title={t('nav.planning')} subtitle="Stay on top of spending and save towards what matters." />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Income vs spending" subtitle="Last 6 months" className="lg:col-span-2">
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -119,7 +119,7 @@ export default function Planning() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Monthly budgets" subtitle="We notify you at 80% and 100%.">
           <form onSubmit={saveBudget} className="mb-4 flex flex-wrap items-end gap-2">
             <div className="w-40"><Field label="Category">

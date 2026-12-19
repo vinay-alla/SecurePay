@@ -34,7 +34,7 @@ function NewSchedule({ accounts, beneficiaries, onClose, onCreated }) {
 
   return (
     <Modal title="Schedule a transfer" onClose={onClose} wide>
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2"><ErrorBanner error={error} /></div>
         <Field label="From">
           <Select value={form.fromAccountId} onChange={set('fromAccountId')} required>

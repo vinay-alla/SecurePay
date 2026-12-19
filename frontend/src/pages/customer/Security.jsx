@@ -134,7 +134,7 @@ export default function Security() {
     <>
       <PageHeader icon="shield" title={t('nav.security')} subtitle="Pay ID, payment PIN, profile, sign-in protection and devices." />
       <ErrorBanner error={error} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="lg:col-span-2"><PaymentSettings /></div>
         <Card title="Profile">
           <form onSubmit={saveProfile} className="space-y-4">

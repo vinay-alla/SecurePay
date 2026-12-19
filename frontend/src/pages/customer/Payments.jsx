@@ -90,7 +90,7 @@ export default function Payments() {
       <PageHeader icon="receipt" title={t('nav.payments')} subtitle="Verified billers and merchants only. Payments to them skip the new-recipient check."
                   action={<Tabs value={tab} onChange={(v) => { setTab(v); setSelected(null); }}
                                 tabs={[{ value: 'bills', label: 'Bills', icon: 'receipt' }, { value: 'shops', label: 'Shops & services', icon: 'card' }]} />} />
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2" title={tab === 'bills' ? 'Choose a biller' : 'Choose a merchant'}>
           <ul className="space-y-1" role="listbox" aria-label="Merchants">
             {list.map((m) => (

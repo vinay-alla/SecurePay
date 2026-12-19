@@ -144,7 +144,7 @@ export function NewTicketDialog({ onClose, onCreated, presetTransaction, presetC
     <Modal title="Contact support" onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
         <ErrorBanner error={error} />
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Topic">
             <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -196,7 +196,7 @@ export default function Support() {
                     <Button icon="plus" onClick={() => setCreating(true)}>New ticket</Button>
                   </div>} />
       {tab === 'help' ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Assistant />
           <Card title="Frequently asked questions">
             <ul className="divide-y divide-slate-100">

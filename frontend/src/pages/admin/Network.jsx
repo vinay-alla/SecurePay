@@ -76,7 +76,7 @@ export default function Network() {
       {busy && !graph ? <Loading rows={6} /> : !graph ? (
         <Card><Empty icon="network" title="Enter an account to start">Tip: open it from Customers, or run a round-tripping scenario in the Simulation lab first.</Empty></Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2" padded={false}>
             <div className="flex flex-wrap gap-4 px-5 pt-4 text-xs text-slate-600">
               {[['#22d3ee', 'Investigated'], ['#64748b', 'Customer'], ['#a78bfa', 'Merchant'], ['#e11d48', 'High-risk / frozen']].map(([c, l]) => (

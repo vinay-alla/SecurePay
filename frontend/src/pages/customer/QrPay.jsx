@@ -63,7 +63,7 @@ function Receive() {
 
   if (!accounts) return <Loading />;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card title="Request money">
         <div className="space-y-4">
           <Field label="Into account">
@@ -151,7 +151,7 @@ function Scan() {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card title="Scan a QR code">
         <div className="relative flex aspect-square max-h-80 w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-900">
           <video ref={videoRef} className={`h-full w-full object-cover ${scanning ? '' : 'hidden'}`} muted playsInline />

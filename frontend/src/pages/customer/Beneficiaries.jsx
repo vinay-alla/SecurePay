@@ -40,7 +40,7 @@ export default function Beneficiaries() {
   return (
     <>
       <PageHeader icon="users" title="Beneficiaries" subtitle="People you pay often. Large first payments to someone new are checked more carefully." />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Add beneficiary">
           <ErrorBanner error={error} />
           <form onSubmit={add} className="space-y-4">
