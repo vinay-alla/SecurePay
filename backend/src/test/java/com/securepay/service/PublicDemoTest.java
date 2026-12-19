@@ -15,6 +15,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -159,6 +161,31 @@ class PublicDemoTest {
         assertThat(auth.login(new LoginRequest("demo@securepay.local", "Demo@12345"), CLIENT).token()).isNotBlank();
         Integer imbalance = jdbc.queryForObject("SELECT COUNT(*) FROM accounts WHERE balance < 0 AND system_account = FALSE", Integer.class);
         assertThat(imbalance).isZero();
+    }
+
+    @Test
+    void aResetMissedWhileTheServerSleptRunsAtTheNextStart() {
+        String email = "sleep-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
+        auth.register(new RegisterRequest("Visitor", email, PASSWORD), CLIENT);
+        // The test clock says noon, so the last 03:00 was nine hours ago.
+        lastResetWas(Duration.ofHours(8));
+        demoReset.catchUp();
+        assertThat(users.findByEmailIgnoreCase(email)).as("already reset since 03:00").isPresent();
+
+        // A visitor's rule edit must not become the new default just because the server restarted afterwards.
+        jdbc.update("UPDATE fraud_rules SET enabled = FALSE WHERE code = 'NEW_DEVICE'");
+        lastResetWas(Duration.ofHours(10));
+        demoReset.catchUp();
+        assertThat(users.findByEmailIgnoreCase(email)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT enabled FROM fraud_rules WHERE code = 'NEW_DEVICE'", Boolean.class)).isTrue();
+
+        auth.register(new RegisterRequest("Visitor", email, PASSWORD), CLIENT);
+        demoReset.catchUp();
+        assertThat(users.findByEmailIgnoreCase(email)).as("runs once, not at every start").isPresent();
+    }
+
+    private void lastResetWas(Duration ago) {
+        jdbc.update("UPDATE demo_state SET last_reset_at = ?", clock.instant().minus(ago).atOffset(ZoneOffset.UTC));
     }
 
     @Test

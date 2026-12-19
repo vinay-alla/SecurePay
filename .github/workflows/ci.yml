@@ -91,7 +91,7 @@ jobs:
         run: |
           docker network create sp
           docker run -d --name db --network sp -e POSTGRES_USER=securepay -e POSTGRES_PASSWORD=securepay \
-            -e POSTGRES_DB=securepay postgres:16-alpine
+            -e POSTGRES_DB=securepay postgres:18-alpine
           docker run -d --name ml --network sp -e WEB_CONCURRENCY=1 securepay-ml
           docker run -d --name app --network sp --network-alias backend -p 8080:8080 \
             -e DATABASE_URL=postgres://securepay:securepay@db:5432/securepay -e DB_POOL_SIZE=5 \

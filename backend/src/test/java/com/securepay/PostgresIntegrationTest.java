@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The other tests run on H2 in PostgreSQL mode. This class runs against a real PostgreSQL 16 in a throwaway
+ * The other tests run on H2 in PostgreSQL mode. This class runs against a real PostgreSQL 18 (the version Render runs) in a throwaway
  * container, covering what H2 cannot prove: the Flyway migrations, row locking under concurrent payments, and the
  * PostgreSQL branch of the public-demo reset (TRUNCATE ... CONTINUE IDENTITY CASCADE). Skipped without Docker.
  */
@@ -52,7 +52,7 @@ class PostgresIntegrationTest {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine");
 
     private static final String PASSWORD = "Test@12345";
     private static final String DEVICE = "device-registered";
@@ -68,7 +68,7 @@ class PostgresIntegrationTest {
 
     @Test
     void migrationsRunAndTheDemoIsSeeded() {
-        assertThat(jdbc.queryForObject("SELECT version()", String.class)).startsWith("PostgreSQL 16");
+        assertThat(jdbc.queryForObject("SELECT version()", String.class)).startsWith("PostgreSQL 18");
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = FALSE", Integer.class)).isZero();
         assertThat(jdbc.queryForObject(
@@ -123,7 +123,8 @@ class PostgresIntegrationTest {
         Long visitor = register(email);
         Long demoBefore = users.findByEmailIgnoreCase("demo@securepay.local").orElseThrow().getId();
 
-        demoReset.reset();
+        jdbc.update("UPDATE demo_state SET last_reset_at = TIMESTAMP WITH TIME ZONE '2000-01-01 00:00:00+00'");
+        demoReset.catchUp(); // as if the server had slept through 03:00
 
         assertThat(users.findById(visitor)).isEmpty();
         Long demoAfter = users.findByEmailIgnoreCase("demo@securepay.local").orElseThrow().getId();
