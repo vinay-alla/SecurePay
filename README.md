@@ -9,7 +9,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-109%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-110%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
@@ -50,7 +50,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 109 automated tests across three languages, GitHub Actions CI, CodeQL,
+  session revocation, per-IP rate limits, 110 automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -213,7 +213,7 @@ rate, connection pool).
    ```
 
 Public demo mode (`SECUREPAY_PUBLIC_DEMO=true`) adds a banner with click-to-fill demo logins, wipes and re-seeds
-all data daily at 03:00 IST, rate-limits every API call per IP, and protects the shared logins: nobody can change
+all data daily at 03:00 IST (or at the next wake-up, if the app was asleep then), rate-limits every API call per IP, and protects the shared logins: nobody can change
 their password, PIN or 2-step settings or lock them out. Free services sleep after 15 idle minutes, so the first
 visit takes about a minute. The ML service sleeps too: until it wakes, payments are scored by rules and behaviour only.
 
@@ -233,7 +233,7 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 63 | payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 16 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 64 | payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 18 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
 | Frontend (Vitest, Testing Library) | 34 | API client, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
@@ -244,7 +244,7 @@ cd ml-service; .venv\Scripts\python -m pytest
 ```
 
 GitHub Actions runs all three suites and ESLint on every push and publishes the coverage summary. A fourth job
-builds the exact Docker images Render deploys, starts them against PostgreSQL 16 with the `render.yaml` settings
+builds the exact Docker images Render deploys, starts them against PostgreSQL 18 with the `render.yaml` settings
 and runs [`scripts/smoke-test.mjs`](scripts/smoke-test.mjs): readiness, the web app and deep links, sign-in for
 both demo roles, the backend reaching the ML service, and an account-takeover simulation being declined. CodeQL
 scans Java, JavaScript and Python weekly.

@@ -17,19 +17,21 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Public demo: wipes every table and re-seeds the demo data on a schedule (daily at 03:00 bank time by default),
  * so the shared demo starts each day clean whatever visitors did to it.
  *
  * <ul>
- *   <li>Every table is emptied except Flyway's history and the fraud rules; the rules are put back to how they were
- *       when the server started, undoing any admin edits.</li>
+ *   <li>Every table is emptied except Flyway's history and the fraud rules; the rules go back to their defaults,
+ *       undoing any admin edits.</li>
+ *   <li>A free server is usually asleep at 03:00. The time of the last reset is stored, and a missed one runs at the
+ *       next start, before the server reports itself ready.</li>
  *   <li>Row ids keep counting up (CONTINUE IDENTITY), so a token issued before the reset names a user id that no
  *       longer exists and is rejected: everyone is signed out.</li>
  *   <li>In-memory state (remembered PINs, rate-limit windows, mail counters) is cleared too.</li>
@@ -40,7 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class DemoResetService {
 
     private static final Logger log = LoggerFactory.getLogger(DemoResetService.class);
-    private static final List<String> KEEP = List.of("flyway_schema_history", "fraud_rules");
+    private static final List<String> KEEP = List.of("flyway_schema_history", "fraud_rules", "demo_state");
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -51,8 +53,6 @@ public class DemoResetService {
     private final LiveUpdates live;
     private final SecurePayProperties props;
     private final Clock clock;
-    private final AtomicReference<Instant> lastReset = new AtomicReference<>();
-    private volatile List<Map<String, Object>> ruleSnapshot = List.of();
 
     public DemoResetService(JdbcTemplate jdbc, TransactionTemplate tx, DataSeeder seeder, PinService pins,
                             RateLimitFilter rateLimits, MailService mail, LiveUpdates live,
@@ -68,10 +68,15 @@ public class DemoResetService {
         this.clock = clock;
     }
 
-    /** Remembers the fraud-rule settings once the schema is migrated, so a reset can restore them. */
+    /** Runs the reset that came due while the server was asleep or down, if there was one. */
     @EventListener(ApplicationReadyEvent.class)
-    public void snapshotRules() {
-        ruleSnapshot = jdbc.queryForList("SELECT code, points, threshold, enabled FROM fraud_rules");
+    public void catchUp() {
+        if (!props.demo().publicDemo()) return;
+        Instant due = nextAfter(lastReset());
+        if (due != null && !due.isAfter(clock.instant())) {
+            log.info("The demo reset due at {} was missed; running it now", due);
+            reset();
+        }
     }
 
     @Scheduled(cron = "${securepay.demo.reset-cron}", zone = "${securepay.timezone}")
@@ -94,30 +99,31 @@ public class DemoResetService {
                     jdbc.execute("SET REFERENTIAL_INTEGRITY TRUE");
                 }
             }
-            for (Map<String, Object> r : ruleSnapshot) {
-                jdbc.update("UPDATE fraud_rules SET points = ?, threshold = ?, enabled = ? WHERE code = ?",
-                        r.get("points"), r.get("threshold"), r.get("enabled"), r.get("code"));
-            }
+            jdbc.update("UPDATE fraud_rules SET points = default_points, threshold = default_threshold, "
+                    + "enabled = default_enabled WHERE default_points IS NOT NULL");
+            jdbc.update("UPDATE demo_state SET last_reset_at = ?", clock.instant().atOffset(ZoneOffset.UTC));
         });
         seeder.run(null);
         pins.forgetAll();
         rateLimits.reset();
         mail.reset();
         live.recheckAll(); // everyone signed in before the reset no longer exists
-        lastReset.set(clock.instant());
         log.info("Demo data reset in {} ms", System.currentTimeMillis() - started);
     }
 
     /** When the next scheduled reset happens (null when this is not a public demo). */
     public Instant nextReset() {
         if (!props.demo().publicDemo()) return null;
-        ZonedDateTime next = CronExpression.parse(props.demo().resetCron())
-                .next(ZonedDateTime.now(clock.withZone(props.zone())));
+        return nextAfter(clock.instant());
+    }
+
+    private Instant nextAfter(Instant time) {
+        ZonedDateTime next = CronExpression.parse(props.demo().resetCron()).next(time.atZone(props.zone()));
         return next == null ? null : next.toInstant();
     }
 
-    public Instant lastReset() {
-        return lastReset.get();
+    private Instant lastReset() {
+        return jdbc.queryForObject("SELECT last_reset_at FROM demo_state", OffsetDateTime.class).toInstant();
     }
 
     private List<String> tables() {

@@ -4,12 +4,14 @@
 #      service's ML_URL variable (free services can't receive private-network traffic, so the public URL is used);
 #   2. optional: set RESEND_API_KEY and MAIL_FROM to email one-time codes. Without them codes are shown on screen.
 # Free-plan limits: services sleep after 15 idle minutes (first request then takes ~1 minute), and the free
-# database expires after 30 days. The demo data is wiped and re-seeded every day at 03:00 IST.
+# database expires after 30 days. The demo data is wiped and re-seeded every day at
+# 03:00 IST, or at the next wake-up if the app was asleep then.
 
 databases:
   - name: securepay-db
     plan: free
     region: singapore
+    postgresMajorVersion: "18"
     databaseName: securepay
     user: securepay
 
