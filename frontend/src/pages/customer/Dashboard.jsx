@@ -222,7 +222,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* People */}
         <Card title="People" className="lg:col-span-2" action={<Link to="/app/people" className="text-sm font-medium text-brand-600">{t('common.viewAll')}</Link>}>
           {people.length === 0 ? (
@@ -253,7 +253,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card title={t('dash.recent')} className="lg:col-span-2" action={<Link to="/app/transactions" className="text-sm font-medium text-brand-600">{t('common.viewAll')}</Link>}>
           {txns.length === 0 ? <Empty icon="list" title="No transactions yet" /> : (
             <ul className="divide-y divide-slate-100">

@@ -42,7 +42,7 @@ export default function SupportDesk() {
       <PageHeader icon="chat" title="Support desk" subtitle="Customer tickets. Disputes are linked to fraud cases automatically."
                   action={<Tabs value={openOnly ? 'open' : 'all'} onChange={(v) => setOpenOnly(v === 'open')} tabs={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />} />
       <ErrorBanner error={error} />
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2" padded={false}>
           {!list ? <div className="p-5"><Loading /></div> : list.length === 0 ? <Empty icon="chat" title="No tickets" /> : (
             <ul className="divide-y divide-slate-100">

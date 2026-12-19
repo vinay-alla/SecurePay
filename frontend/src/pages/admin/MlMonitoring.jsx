@@ -43,7 +43,7 @@ export default function MlMonitoring() {
 
       {selected && baseline && (
         <Card title="Before → after" subtitle={`Same ${metrics.test_rows?.toLocaleString('en-IN')}-row test set · ${ds?.source === 'paysim' ? 'PaySim (public dataset)' : 'synthetic data'} · ${ds?.split}`} className="mt-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {[
               ['Recall (fraud caught)', baseline.recall, selected.recall],
               ['False-positive rate', baseline.false_positive_rate, selected.false_positive_rate],
@@ -65,7 +65,7 @@ export default function MlMonitoring() {
       )}
 
       {results.length > 0 ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-5">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
           <Card title="Model comparison" subtitle={`Test set: ${metrics.test_rows?.toLocaleString('en-IN')} rows · trained ${dateTime(metrics.trained_at)}`} className="lg:col-span-3">
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">

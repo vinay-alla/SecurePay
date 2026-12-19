@@ -34,7 +34,7 @@ export default function SimulationLab() {
     <>
       <PageHeader icon="flask" title="Fraud simulation lab"
                   subtitle="Each run creates fresh synthetic customers (named “Sim …”) and pushes scripted payments through the real pipeline." />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {SCENARIOS.map((s) => (
           <Card key={s.id} className="flex flex-col">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><Icon name={s.icon} /></span>

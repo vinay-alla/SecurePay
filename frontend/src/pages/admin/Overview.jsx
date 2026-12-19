@@ -89,7 +89,7 @@ export default function Overview() {
         <StatCard label="Customer deposits" value={money(stats.totalCustomerBalance)} icon="wallet" tone="emerald" />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="System health" subtitle={health ? `Checked ${dateTime(health.checkedAt)}` : ''}
               action={health && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${healthTone[health.status]}`}>{health.status}</span>}>
           {!health ? <Loading rows={3} /> : (
@@ -127,7 +127,7 @@ export default function Overview() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Live alerts" className="lg:col-span-2">
           {!alerts ? <Loading /> : alerts.length === 0 ? <Empty icon="bell">No warnings yet.</Empty> : (
             <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">

@@ -48,7 +48,7 @@ export default function Landing() {
             <Link to="/register" className="rounded-full bg-primary px-5 py-2 font-semibold text-primary-fg shadow-lg shadow-indigo-500/30 hover:bg-primary-hover">Get started</Link>
           </div>
         </header>
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-6 md:px-8 lg:grid-cols-2 lg:pt-12">
+        <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-12 px-4 pb-20 pt-6 md:px-8 lg:grid-cols-2 lg:pt-12">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold text-indigo-700 shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-dot" /> Fraud Shield on every payment
@@ -86,7 +86,7 @@ export default function Landing() {
       <section className="mx-auto max-w-6xl px-4 py-16 md:px-8">
         <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">Everything you pay for</p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">One app for every payment</h2>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {ways.map(([icon, title, text, tone]) => (
             <div key={title} className="rounded-3xl border border-slate-200 bg-surface p-6 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-indigo-500/10">
               <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${tone}`}><Icon name={icon} className="h-6 w-6" /></span>
@@ -109,7 +109,7 @@ export default function Landing() {
             </div>
             <div className="hidden shrink-0 md:block"><RadarShield size={150} /></div>
           </div>
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
             {shield.map(([icon, title, text]) => (
               <div key={title} className="flex gap-4 rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-400/15 text-emerald-300"><Icon name={icon} className="h-6 w-6" /></span>
@@ -120,7 +120,7 @@ export default function Landing() {
               </div>
             ))}
           </div>
-          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map(([range, label, text, dot]) => (
               <div key={label} className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
                 <div className="flex items-center gap-2">

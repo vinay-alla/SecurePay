@@ -29,18 +29,18 @@ function ReviewCard({ txn, onDecided }) {
 
   return (
     <Card>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div>
           <p className="tabular text-2xl font-semibold">{money(txn.amount)}</p>
           <p className="mt-1 text-sm text-slate-600">
             {txn.fromName} ({txn.fromAccountNumber}) &rarr; {txn.toName} ({txn.toAccountNumber})
           </p>
-          <dl className="mt-3 space-y-1 text-sm">
-            <div className="flex gap-2"><dt className="w-28 text-slate-500">Reference</dt><dd className="tabular">{txn.reference}</dd></div>
-            <div className="flex gap-2"><dt className="w-28 text-slate-500">Initiated by</dt><dd>{txn.initiatedBy}</dd></div>
-            <div className="flex gap-2"><dt className="w-28 text-slate-500">Submitted</dt><dd>{dateTime(txn.createdAt)}</dd></div>
-            <div className="flex gap-2"><dt className="w-28 text-slate-500">Type</dt><dd>{txn.type} &middot; {txn.category}</dd></div>
-            <div className="flex gap-2"><dt className="w-28 text-slate-500">Note</dt><dd>{txn.description}</dd></div>
+          <dl className="mt-3 space-y-1 text-sm wrap-anywhere">
+            <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Reference</dt><dd className="tabular">{txn.reference}</dd></div>
+            <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Initiated by</dt><dd>{txn.initiatedBy}</dd></div>
+            <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Submitted</dt><dd>{dateTime(txn.createdAt)}</dd></div>
+            <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Type</dt><dd>{txn.type} &middot; {txn.category}</dd></div>
+            <div className="flex gap-2"><dt className="w-28 shrink-0 text-slate-500">Note</dt><dd>{txn.description}</dd></div>
           </dl>
           <ErrorBanner error={error} />
           <div className="mt-4 space-y-2">

@@ -10,7 +10,7 @@ const tones = { COMPLETED: 'success', PENDING_VERIFICATION: 'warning', HELD: 'wa
 export default function PaymentResult({ result, onUpdate, onNew, newLabel = 'New payment' }) {
   const t = result.transaction;
   return (
-    <div className="grid gap-4 lg:grid-cols-2 animate-slide">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 animate-slide">
       <Card>
         <div className="flex items-center justify-between">
           <p className="tabular text-3xl font-semibold text-slate-900">{money(t.amount)}</p>
