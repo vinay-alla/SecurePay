@@ -26,7 +26,7 @@ Build **SecurePay**, a simulated digital banking platform that:
 | Objective | Implementation |
 |---|---|
 | Secure digital banking | JWT auth, BCrypt passwords, lockout, role-based access |
-| Fraud detection | 10 scoring rules + behaviour baseline + optional ML |
+| Fraud detection | 15 rule and behaviour signals + optional ML (LightGBM) |
 | Fraud prevention | OTP / hold / decline bands, funds reserved while pending |
 | Explainable risk | Each signal is stored with its points and reason |
 | Customer protection | Alerts for new devices, failed logins, held/declined payments; emergency freeze |

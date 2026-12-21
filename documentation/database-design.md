@@ -66,6 +66,16 @@ users 1─* beneficiaries, alerts, login_history, trusted_devices, idempotency_k
 3. `SUM(accounts.balance) = 0` (the system cash account mirrors all virtual money issued).
 4. For customer accounts, `held_balance ≤ balance`.
 
+Later migrations:
+
+| Migration | Change |
+|---|---|
+| `V7__money_as_paise.sql` | Every amount becomes a `BIGINT` count of paise (`*_paise` columns); `CHECK` that customer balances never go below zero; idempotency keys store a request hash |
+| `vendor/postgresql/V8__ledger_guards.sql` | Ledger append-only; at commit each balance must equal its newest ledger entry; `TRUNCATE` blocked |
+| `V9__sessions_audit_ip_encryption.sql` | `user_sessions` (hashed rotating refresh tokens), `audit_logs.ip_address`, encrypted `users.phone` with a unique `phone_hash` |
+| `V10__razorpay_topups.sql` | `topups` (unique Razorpay order and payment ids, status) and `webhook_events` (unique per provider event) |
+
 ## Money
 
-`NUMERIC(19,2)` in SQL, `java.math.BigDecimal` in Java, never `float`/`double`.
+Whole paise as `BIGINT` in SQL and `long` in Java (`ledger/Money.java`). The API still speaks rupees with two
+decimals; conversion happens once at the edge and rejects fractions of a paisa. Never `float`/`double`.

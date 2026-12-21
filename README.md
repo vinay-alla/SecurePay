@@ -9,7 +9,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
 ![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-110%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-152%20passing-brightgreen)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
@@ -33,7 +33,8 @@ behavioural analysis and machine learning) before any money moves, and every dec
   round-tripping, payee reported by other customers, …) plus a LightGBM model produce a 0–100 risk score.
   The score decides: approve, ask for an OTP, hold for an analyst, or block. Every point is shown to the
   customer and the analyst as a readable reason, and the model's top three reasons come from exact TreeSHAP.
-- **Money that can't go wrong.** Double-entry ledger, `BigDecimal` amounts, pessimistic row locks taken in a fixed
+- **Money that can't go wrong.** Double-entry ledger in whole paise (`BIGINT`, never floats), database checks that
+  block negative balances and ledger edits, pessimistic row locks taken in a fixed
   order (no deadlocks), idempotency keys on every money movement, and a reconciliation check that proves debits
   equal credits. In a test of 20 simultaneous payments from one account, **no balance ever went negative**.
 - **Measured and profiled.** On PostgreSQL with 50 concurrent users: **161 payments/s**, p50 **213 ms**, 0 errors
@@ -49,8 +50,9 @@ behavioural analysis and machine learning) before any money moves, and every dec
 - **Fraud operations console.** Live overview, review queue, case management, money-flow network graph
   (breadth-first search), ML monitoring with confusion matrices, attack simulation lab, tunable rules and an
   append-only audit log.
-- **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, JWT with server-side
-  session revocation, per-IP rate limits, 110 automated tests across three languages, GitHub Actions CI, CodeQL,
+- **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, 15-minute JWTs with
+  rotating HttpOnly refresh cookies and stolen-token detection, Razorpay test-mode card top-ups with signed webhooks,
+  PDF/CSV statements, field encryption, per-IP rate limits, 150+ automated tests across three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -61,7 +63,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
 | <img src="docs/screenshots/customer-home.png" alt="Customer home"> | <img src="docs/screenshots/customer-scam-warning.png" alt="PIN pad warning about a reported scammer"> |
 | **Money request from a reported scammer** | **Analyst review queue with explained risk score** |
 | <img src="docs/screenshots/customer-requests.png" alt="Requests with scam warning"> | <img src="docs/screenshots/admin-review.png" alt="Review queue"> |
-| **Fraud network: round-tripping detected** | **ML monitoring: three models compared** |
+| **Fraud network: round-tripping detected** | **ML monitoring: four models compared** |
 | <img src="docs/screenshots/admin-network.png" alt="Fraud network graph"> | <img src="docs/screenshots/admin-ml.png" alt="ML monitoring"> |
 | **Fraud operations overview** | **Fraud cases, highest priority first** |
 | <img src="docs/screenshots/admin-overview.png" alt="Admin overview"> | <img src="docs/screenshots/admin-cases.png" alt="Fraud cases"> |
@@ -191,7 +193,7 @@ Demo logins and the demo payment PIN are local test values in [`.env.example`](.
 ### Docker (PostgreSQL, Prometheus, Grafana)
 
 ```powershell
-copy .env.example .env    # then change the secrets
+.\scripts\new-env.ps1     # writes .env with fresh random secrets
 docker compose up --build
 ```
 
@@ -204,7 +206,9 @@ rate, connection pool).
 1. Fork the repo, then **New → Blueprint** in Render (or the Deploy button above). [`render.yaml`](render.yaml)
    creates PostgreSQL, the app (Spring Boot serving the React build, one origin) and the ML service.
 2. After the first deploy, paste the ML service's URL into the app's `ML_URL` variable.
-3. Optional: set `RESEND_API_KEY` and `MAIL_FROM` (or `SMTP_*`) to email one-time codes. Without them codes are
+3. Optional: set Razorpay **test** keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`; webhook
+   URL `https://your-app.onrender.com/api/webhooks/razorpay`) to turn on card top-ups.
+   Optional: set `RESEND_API_KEY` and `MAIL_FROM` (or `SMTP_*`) to email one-time codes. Without them codes are
    shown on screen, and addresses on test domains (`.local`, `.test`) always see them on screen.
 4. Check the live site end to end (health, web app, sign-in, ML reachable, a fraud scenario declined):
 
@@ -233,8 +237,8 @@ Sign in as the demo customer:
 
 | Suite | Tests | What it covers |
 |---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 64 | payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 18 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
-| Frontend (Vitest, Testing Library) | 34 | API client, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | 100 | concurrent-transfer safety on H2 and PostgreSQL, sessions and token rotation, Razorpay signatures and exactly-once credit, statements, payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 18 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Frontend (Vitest, Testing Library) | 40 | API client (refresh, retry, idempotency keys), history filters, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
 | ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell
@@ -251,15 +255,16 @@ scans Java, JavaScript and Python weekly.
 
 ## Security design
 
-- Passwords: BCrypt cost 12. Payment PINs: BCrypt cost 10 plus a 3-attempt, 30-minute lockout (a PIN has at most
-  10⁶ values, so the lockout is the real defence).
-- Stateless JWT with a token-version claim: "sign out everywhere" and password changes revoke all sessions.
-- Per-IP rate limits (sign-in, registration, every API call), account lockout after failed logins, new-device alerts.
-- Two-step sign-in by emailed code (Resend or SMTP) or an authenticator app: TOTP per RFC 6238, secret encrypted
-  with AES-256-GCM, ±30 s drift window, each code usable once, 8 hashed single-use recovery codes.
-- The PIN is required for every outgoing payment and cannot be changed without the login password.
-- Idempotency keys make retries safe; an append-only audit log records every sensitive action.
-- No secrets in the repository: everything sensitive is an environment variable with local-only defaults.
+Full list of measures, how each is tested, and an OWASP Top 10 self-audit: **[SECURITY.md](SECURITY.md)**.
+Feature status, known gaps and roadmap: **[PROJECT_STATUS.md](PROJECT_STATUS.md)**.
+
+- Passwords: BCrypt cost 12, lockout after 5 tries (race-safe), timing-safe sign-in. Payment PIN on every payment.
+- 15-minute access token in memory; rotating refresh token in an HttpOnly, SameSite=Strict cookie; reuse ends the
+  session and alerts the owner. Customers can see and end their active sessions.
+- 2FA by authenticator app (TOTP, encrypted secret, recovery codes) or emailed code.
+- Rate limits per IP and per customer for payments; CSP and secure headers; CORS locked to configured origins.
+- Phone numbers and TOTP secrets encrypted with AES-256-GCM; append-only audit log with IP addresses.
+- Razorpay in **test mode only**: live keys are refused at startup; checkout and webhook signatures are verified.
 
 ## Repository layout
 
