@@ -38,6 +38,11 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
             """)
     List<LedgerEntry> findForStatement(@Param("accountId") Long accountId, @Param("start") Instant start, @Param("end") Instant end);
 
-    /** The last movement before a moment: its balanceAfter is the opening balance of a statement. */
-    Optional<LedgerEntry> findFirstByAccountIdAndCreatedAtBeforeOrderByCreatedAtDescIdDesc(Long accountId, Instant before);
+    /** Balance at a moment: every credit minus every debit before it. The opening balance of a statement. */
+    @Query("""
+            select coalesce(sum(case when e.direction = com.securepay.model.LedgerEntry.Direction.CREDIT
+                                     then e.amountPaise else -e.amountPaise end), 0)
+            from LedgerEntry e where e.account.id = :accountId and e.createdAt < :before
+            """)
+    long balanceBefore(@Param("accountId") Long accountId, @Param("before") Instant before);
 }

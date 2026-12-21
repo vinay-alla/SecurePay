@@ -26,16 +26,6 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     @Query("""
             select t from BankTransaction t
-            where (t.fromAccount.id = :accountId or t.toAccount.id = :accountId)
-              and t.createdAt >= :start and t.createdAt < :end
-            order by t.createdAt asc, t.id asc
-            """)
-    List<BankTransaction> findForAccountBetween(@Param("accountId") Long accountId,
-                                                @Param("start") Instant start,
-                                                @Param("end") Instant end);
-
-    @Query("""
-            select t from BankTransaction t
             where (t.fromAccount.id in :accountIds or t.toAccount.id in :accountIds)
               and t.createdAt >= :since and t.status = com.securepay.model.BankTransaction.Status.COMPLETED
             order by t.createdAt asc

@@ -430,27 +430,6 @@ public class TransactionService {
                 .orElseThrow(() -> ApiException.notFound("Transaction not found"));
     }
 
-    /** CSV statement for one account between two dates (inclusive), in the bank's time zone. */
-    @Transactional(readOnly = true)
-    public String statementCsv(Long userId, Long accountId, LocalDate from, LocalDate to) {
-        Account account = ownedAccount(userId, accountId);
-        ZoneId zone = props.zone();
-        StringBuilder csv = new StringBuilder("date,reference,type,category,description,debit,credit,status\n");
-        txns.findForAccountBetween(account.getId(), from.atStartOfDay(zone).toInstant(),
-                to.plusDays(1).atStartOfDay(zone).toInstant()).forEach(t -> {
-            boolean debit = t.getFromAccount() != null && t.getFromAccount().getId().equals(account.getId());
-            csv.append(LocalDateTime.ofInstant(t.getCreatedAt(), zone)).append(',')
-                    .append(t.getReference()).append(',')
-                    .append(t.getType()).append(',')
-                    .append(t.getCategory()).append(',')
-                    .append(csvCell(t.getDescription())).append(',')
-                    .append(debit ? t.getAmount().toPlainString() : "").append(',')
-                    .append(debit ? "" : t.getAmount().toPlainString()).append(',')
-                    .append(t.getStatus()).append('\n');
-        });
-        return csv.toString();
-    }
-
     // ------------------------------------------------------------------ admin operations
 
     @Transactional
