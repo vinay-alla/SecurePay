@@ -14,7 +14,9 @@ const MIN_GAP = 1000;
 const TOASTS = {
   MONEY_RECEIVED: 'success', MONEY_REQUEST: 'info', REQUEST_DECLINED: 'info', SUPPORT_REPLY: 'info',
   TRANSACTION_APPROVED: 'success', TRANSACTION_REJECTED: 'error', TRANSACTION_REVERSED: 'info',
-  NEW_DEVICE_LOGIN: 'error', DISPUTE_RESOLVED: 'info', VERIFICATION_EXPIRED: 'info',
+  NEW_DEVICE_LOGIN: 'error', DISPUTE_RESOLVED: 'info', VERIFICATION_EXPIRED: 'info', REQUEST_PAID: 'success',
+  // Security events, always worth interrupting for, even when they come from this customer's other browser.
+  SESSION_COPIED: 'error', ACCOUNT_LOCKED: 'error', PIN_LOCKED: 'error', FAILED_LOGINS: 'error', PASSWORD_CHANGED: 'info',
 };
 
 /** Holds the one live connection per tab. Without it (asleep server, strict proxy) pages reload every 30 seconds. */
