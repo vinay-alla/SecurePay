@@ -32,14 +32,24 @@ describe('openLiveStream', () => {
     expect(onReady).toHaveBeenCalledTimes(2);
   });
 
-  it('after a 401 waits for a new token instead of hammering the server', async () => {
+  it('after a 401 renews the access token from the refresh cookie and reconnects with the new one', async () => {
+    const fetch = vi.fn(async (url) => (url === '/api/auth/refresh'
+      ? new Response(JSON.stringify({ token: 'token-2', user: { id: 1 } }), { status: 200 })
+      : new Response('', { status: fetch.mock.calls.length === 1 ? 401 : 200 })));
+    vi.stubGlobal('fetch', fetch);
+    close = openLiveStream({ onReady: vi.fn(), onChange: vi.fn(), onDown: vi.fn() });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fetch.mock.calls[1][0]).toBe('/api/auth/refresh');
+    expect(fetch.mock.calls[1][1].headers['X-SecurePay-Client']).toBe('web');
+    expect(fetch.mock.calls[2][1].headers.Authorization).toBe('Bearer token-2');
+  });
+
+  it('stops when the session has ended, instead of hammering the server', async () => {
     const fetch = vi.fn(async () => new Response('', { status: 401 }));
     vi.stubGlobal('fetch', fetch);
     close = openLiveStream({ onReady: vi.fn(), onChange: vi.fn(), onDown: vi.fn() });
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    session.save('token-2', { id: 1 });
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(fetch.mock.calls[1][1].headers.Authorization).toBe('Bearer token-2');
+    expect(fetch).toHaveBeenCalledTimes(2); // the stream, then one refresh attempt
+    expect(session.token()).toBeNull();
   });
 });

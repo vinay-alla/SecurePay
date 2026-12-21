@@ -30,7 +30,7 @@ public class AlertService {
 
     @Transactional(readOnly = true)
     public PageDto<AlertDto> list(Long userId, int page, int size) {
-        return PageDto.of(repo.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page, Math.min(size, 100))),
+        return PageDto.of(repo.findByUserIdOrderByCreatedAtDesc(userId, PageDto.request(page, size, 100)),
                 AlertDto::of);
     }
 

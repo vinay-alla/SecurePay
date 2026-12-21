@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -22,11 +23,11 @@ public class SavingsGoal {
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal targetAmount;
+    @Column(nullable = false)
+    private long targetAmountPaise;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal savedAmount = BigDecimal.ZERO;
+    @Column(nullable = false)
+    private long savedAmountPaise;
 
     private LocalDate targetDate;
 
@@ -39,7 +40,7 @@ public class SavingsGoal {
     public SavingsGoal(User user, String name, BigDecimal targetAmount, LocalDate targetDate, Instant createdAt) {
         this.user = user;
         this.name = name;
-        this.targetAmount = targetAmount;
+        this.targetAmountPaise = Money.toPaise(targetAmount);
         this.targetDate = targetDate;
         this.createdAt = createdAt;
     }
@@ -47,9 +48,9 @@ public class SavingsGoal {
     public Long getId() { return id; }
     public User getUser() { return user; }
     public String getName() { return name; }
-    public BigDecimal getTargetAmount() { return targetAmount; }
-    public BigDecimal getSavedAmount() { return savedAmount; }
-    public void setSavedAmount(BigDecimal savedAmount) { this.savedAmount = savedAmount; }
+    public BigDecimal getTargetAmount() { return Money.toRupees(targetAmountPaise); }
+    public BigDecimal getSavedAmount() { return Money.toRupees(savedAmountPaise); }
+    public void setSavedAmount(BigDecimal savedAmount) { this.savedAmountPaise = Money.toPaise(savedAmount); }
     public LocalDate getTargetDate() { return targetDate; }
     public Instant getCreatedAt() { return createdAt; }
 }

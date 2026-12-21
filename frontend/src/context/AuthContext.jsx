@@ -1,10 +1,22 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { api, session } from '../services/api.js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { api, session, signOut } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => (session.token() ? session.user() : null));
+  // The user is remembered across reloads; the access token is not, and is renewed from the refresh cookie on first use.
+  const [user, setUser] = useState(() => session.user());
+
+  // Session ended without "Sign out" here: refresh refused, revoked from another browser, or signed out in another tab.
+  useEffect(() => {
+    const stopListening = session.onEnded(() => setUser(null));
+    return stopListening;
+  }, []);
+  useEffect(() => {
+    const onStorage = (e) => { if (e.key === 'securepay.user' && !e.newValue) setUser(null); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   /** Stores a session. Responses that only carry a 2FA challenge are passed through untouched. */
   const finish = useCallback((res) => {
@@ -33,13 +45,13 @@ export function AuthProvider({ children }) {
 
   /** After profile edits: keep the stored copy of the user in sync. */
   const updateUser = useCallback((next) => {
-    const token = session.token();
-    if (token) session.save(token, next);
+    session.save(session.token(), next);
     setUser(next);
   }, []);
 
-  const logout = useCallback(() => {
-    session.clear();
+  /** Ends this browser's session on the server too, so the refresh cookie cannot be used again. */
+  const logout = useCallback(async () => {
+    await signOut();
     setUser(null);
   }, []);
 

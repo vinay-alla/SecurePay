@@ -1,5 +1,8 @@
 package com.securepay.service;
 
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import com.securepay.config.DemoAccounts;
 import com.securepay.model.AuditLog;
 import com.securepay.repository.AuditLogRepository;
 import org.springframework.stereotype.Service;
@@ -15,14 +18,22 @@ public class AuditService {
 
     private final AuditLogRepository repo;
     private final Clock clock;
+    private final DemoAccounts demoAccounts;
 
-    public AuditService(AuditLogRepository repo, Clock clock) {
+    public AuditService(AuditLogRepository repo, Clock clock, DemoAccounts demoAccounts) {
+        this.demoAccounts = demoAccounts;
         this.repo = repo;
         this.clock = clock;
     }
 
     public void log(String actor, String action, String target, String details) {
-        repo.save(new AuditLog(actor, action, target, truncate(details), clock.instant()));
+        repo.save(new AuditLog(actor, action, target, truncate(details), currentIp(), clock.instant()));
+    }
+
+    /** The address of the request being handled, or null for background jobs. Hidden on the public demo. */
+    private String currentIp() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
+                ? demoAccounts.visibleIp(web.getRequest().getRemoteAddr()) : null;
     }
 
     private static String truncate(String s) {

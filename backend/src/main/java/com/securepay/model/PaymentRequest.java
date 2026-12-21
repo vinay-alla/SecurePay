@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
@@ -26,8 +27,8 @@ public class PaymentRequest {
     @JoinColumn(name = "payer_id")
     private User payer;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal amount;
+    @Column(nullable = false)
+    private long amountPaise;
 
     private String note;
 
@@ -51,7 +52,7 @@ public class PaymentRequest {
     public PaymentRequest(User requester, User payer, BigDecimal amount, String note, Instant now, Instant expiresAt) {
         this.requester = requester;
         this.payer = payer;
-        this.amount = amount;
+        this.amountPaise = Money.toPaise(amount);
         this.note = note;
         this.createdAt = now;
         this.expiresAt = expiresAt;
@@ -62,10 +63,17 @@ public class PaymentRequest {
         this.respondedAt = now;
     }
 
+    /** Undoes a payment that did not go through in the end. */
+    public void reopen(Instant now) {
+        this.status = expiresAt.isAfter(now) ? Status.PENDING : Status.EXPIRED;
+        this.respondedAt = status == Status.PENDING ? null : now;
+        this.transactionId = null;
+    }
+
     public Long getId() { return id; }
     public User getRequester() { return requester; }
     public User getPayer() { return payer; }
-    public BigDecimal getAmount() { return amount; }
+    public BigDecimal getAmount() { return Money.toRupees(amountPaise); }
     public String getNote() { return note; }
     public Status getStatus() { return status; }
     public Long getTransactionId() { return transactionId; }

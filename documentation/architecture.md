@@ -51,7 +51,8 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 
 ## Why these choices
 
-- **BigDecimal + NUMERIC(19,2)**: floating point cannot represent 0.10 exactly; money must be exact.
+- **Whole paise in BIGINT**: floating point cannot represent 0.10 exactly; integers can, and the database can check
+  them (`CHECK` against negative balances, triggers that keep the ledger append-only).
 - **Double-entry ledger**: each movement writes a DEBIT and a CREDIT of equal amount. The reconciliation
   endpoint proves that debits = credits, each balance equals its ledger history, and all balances sum to zero
   (the system cash account goes negative by exactly the amount of virtual money deposited).
@@ -75,8 +76,11 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 ## Security
 
 - BCrypt (cost 12) password hashes; strong-password policy enforced server-side.
-- Stateless JWT (HS256, 60 min). The user is reloaded each request so disabling a user takes effect at once.
-- Lockout for 15 minutes after 5 failed logins; per-IP rate limit on login/register.
+- JWT (HS256, 15 min) kept in memory, plus a rotating refresh token in an HttpOnly cookie. Every request checks that
+  its session is still active, so sign-out, password changes and disabling a user take effect at once.
+- Lockout for 15 minutes after 5 failed logins, counted under a row lock; per-IP and per-customer rate limits.
+- Phone numbers and TOTP secrets encrypted (AES-256-GCM); CSP and secure headers; audit log with IP addresses.
+- Full list and OWASP self-audit: [SECURITY.md](../SECURITY.md).
 - Ownership checks on every account and transaction lookup (other users' data returns 404).
 - Recipients never see the sender's risk assessment.
 - OTPs are stored only as SHA-256 hashes and compared in constant time; they never appear in logs.
@@ -84,7 +88,6 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 
 ## Known limitations / next steps
 
-- Sessions are revoked with a per-user token version; there are no refresh tokens yet (sessions last 60 minutes).
 - One-time codes are shown on screen in demo mode instead of being emailed or texted.
 - The rate limiter, the live-update streams and the scheduler are single-instance (use Redis and a distributed lock such as ShedLock
   to run several backend instances).

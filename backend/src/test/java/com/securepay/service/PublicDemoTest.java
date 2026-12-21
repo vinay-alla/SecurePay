@@ -99,7 +99,7 @@ class PublicDemoTest {
     @Test
     void sharedDemoLoginsCannotBeLockedOrTakenOver() {
         Long demo = users.findByEmailIgnoreCase("demo@securepay.local").orElseThrow().getId();
-        assertThatThrownBy(() -> auth.changePassword(demo, new ChangePasswordRequest("Demo@12345", "Other@12345")))
+        assertThatThrownBy(() -> auth.changePassword(demo, new ChangePasswordRequest("Demo@12345", "Other@12345"), new ClientInfo("127.0.0.1", "JUnit", "x")))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> pins.setPin(demo, "8023", "Demo@12345"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
@@ -159,7 +159,7 @@ class PublicDemoTest {
         assertThat(jdbc.queryForObject("SELECT points FROM fraud_rules WHERE code = 'NEW_DEVICE'", Integer.class)).isEqualTo(15);
         assertThat(jdbc.queryForObject("SELECT enabled FROM fraud_rules WHERE code = 'NEW_DEVICE'", Boolean.class)).isTrue();
         assertThat(auth.login(new LoginRequest("demo@securepay.local", "Demo@12345"), CLIENT).token()).isNotBlank();
-        Integer imbalance = jdbc.queryForObject("SELECT COUNT(*) FROM accounts WHERE balance < 0 AND system_account = FALSE", Integer.class);
+        Integer imbalance = jdbc.queryForObject("SELECT COUNT(*) FROM accounts WHERE balance_paise < 0 AND system_account = FALSE", Integer.class);
         assertThat(imbalance).isZero();
     }
 

@@ -16,7 +16,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByPayIdIgnoreCase(String payId);
 
-    Optional<User> findByPhone(String phone);
+    Optional<User> findByPhoneHash(String phoneHash);
 
     boolean existsByPayIdIgnoreCase(String payId);
 

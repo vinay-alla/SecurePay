@@ -1,5 +1,8 @@
 package com.securepay.service;
 
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.EntityManager;
 import com.securepay.exception.ApiException;
 import com.securepay.model.Alert;
 import com.securepay.model.User;
@@ -45,10 +48,14 @@ public class PinService {
     }
 
     private final com.securepay.config.DemoAccounts demoAccounts;
+    private final PasswordGuard passwords;
+    @PersistenceContext
+    private EntityManager em;
 
     public PinService(UserRepository users, AlertService alerts, AuditService audit, Clock clock,
-                      java.security.SecureRandom random, com.securepay.config.DemoAccounts demoAccounts) {
+                      java.security.SecureRandom random, com.securepay.config.DemoAccounts demoAccounts, PasswordGuard passwords) {
         this.users = users;
+        this.passwords = passwords;
         this.demoAccounts = demoAccounts;
         // PINs use BCrypt cost 10 (passwords use 12). A PIN has at most a million values, so its real
         // protection is the 3-attempt lockout; cost 12 would add ~200 ms to every payment for little gain.
@@ -63,13 +70,11 @@ public class PinService {
     }
 
     /** Sets or changes the PIN. Always requires the login password, so a stolen session cannot change it. */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public void setPin(Long userId, String pin, String password) {
         User user = user(userId);
         demoAccounts.guard(user, "change the payment PIN");
-        if (!encoder.matches(password, user.getPasswordHash())) {
-            throw ApiException.badRequest("Your password is incorrect");
-        }
+        passwords.confirm(user, password, "Your password is incorrect");
         if (pin == null || !pin.matches("\\d{4,6}")) {
             throw ApiException.badRequest("The PIN must be 4 to 6 digits");
         }
@@ -95,10 +100,7 @@ public class PinService {
         if (!user.hasPin()) {
             throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "Set a payment PIN before making payments");
         }
-        if (user.getPinLockedUntil() != null && user.getPinLockedUntil().isAfter(now)) {
-            long minutes = Math.max(1, Duration.between(now, user.getPinLockedUntil()).toMinutes() + 1);
-            throw new ApiException(HttpStatus.LOCKED, "Payments are locked after too many wrong PINs. Try again in about " + minutes + " minute(s).");
-        }
+        refuseIfLocked(user, now);
         if (pin == null || pin.isBlank()) {
             throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "Enter your payment PIN");
         }
@@ -111,7 +113,13 @@ public class PinService {
             if (user.getPinFailedAttempts() != 0) user.setPinFailedAttempts(0);
             return;
         }
-        if (!encoder.matches(pin.trim(), user.getPinHash())) {
+        boolean right = encoder.matches(pin.trim(), user.getPinHash());
+        // BCrypt ran without a lock. Now one attempt at a time decides on fresh numbers, so 40 guesses sent at
+        // once still get only 3 answers before the lock, exactly like 40 guesses sent one by one.
+        em.flush();
+        em.refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        refuseIfLocked(user, now);
+        if (!right) {
             verified.remove(userId);
             if (demoAccounts.isShared(user)) throw ApiException.badRequest("Wrong PIN."); // shared demo login: no lockout
             int attempts = user.getPinFailedAttempts() + 1;
@@ -136,6 +144,14 @@ public class PinService {
         verified.put(userId, new Verified(mac, now.plus(VERIFIED_TTL)));
     }
 
+    private static void refuseIfLocked(User user, Instant now) {
+        if (user.getPinLockedUntil() != null && user.getPinLockedUntil().isAfter(now)) {
+            long minutes = Math.max(1, Duration.between(now, user.getPinLockedUntil()).toMinutes() + 1);
+            throw new ApiException(HttpStatus.LOCKED,
+                    "Payments are locked after too many wrong PINs. Try again in about " + minutes + " minute(s).");
+        }
+    }
+
     private byte[] mac(Long userId, String pin, String pinHash) {
         try {
             javax.crypto.Mac hmac = javax.crypto.Mac.getInstance("HmacSHA256");
@@ -144,12 +160,6 @@ public class PinService {
         } catch (java.security.GeneralSecurityException e) {
             throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
-    }
-
-    /** For the classic banking endpoints: once a customer has a PIN, every outgoing payment needs it. */
-    @Transactional(noRollbackFor = ApiException.class)
-    public void requireIfSet(Long userId, String pin) {
-        if (user(userId).hasPin()) authorize(userId, pin);
     }
 
     private User user(Long userId) {

@@ -6,11 +6,12 @@ import { Button, Card, ErrorBanner, Field, Input, Loading, Modal, Notice, PageHe
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
-import { api, money, newIdempotencyKey } from '../../services/api.js';
+import { api, money } from '../../services/api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import CardTopUpDialog from '../../components/CardTopUp.jsx';
 
 function MoneyDialog({ account, kind, onClose, onDone }) {
   const [amount, setAmount] = useState('');
-  const [key] = useState(newIdempotencyKey); // one key per dialog, reused if the user retries
   const { requestPin, pinElement } = usePin();
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
@@ -21,7 +22,7 @@ function MoneyDialog({ account, kind, onClose, onDone }) {
     setBusy(true);
     setError(null);
     try {
-      const send = (pin) => api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotencyKey: key, pin });
+      const send = (pin) => api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotent: true, pin });
       // Money going out needs the payment PIN; adding virtual funds does not.
       const res = kind === 'withdraw' ? await requestPin({ amount, title: 'Approve withdrawal', onPin: send }) : await send();
       if (!res) return;
@@ -134,19 +135,24 @@ function StatementDialog({ account, onClose }) {
   const [range, setRange] = useState(() => ({ from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today }));
   const [error, setError] = useState(null);
 
-  const download = async () => {
+  const [busy, setBusy] = useState(null);
+
+  const download = async (format) => {
     setError(null);
+    setBusy(format);
     try {
-      const res = await api(`/accounts/${account.id}/statement?from=${range.from}&to=${range.to}`, { raw: true });
+      const res = await api(`/accounts/${account.id}/statement?from=${range.from}&to=${range.to}&format=${format}`, { raw: true });
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = `securepay-${account.accountNumber}-${range.from}-to-${range.to}.csv`;
+      a.download = `securepay-${account.accountNumber}-${range.from}-to-${range.to}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
       onClose();
     } catch (err) {
       setError(err);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -157,7 +163,11 @@ function StatementDialog({ account, onClose }) {
         <Field label="From"><Input type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
         <Field label="To"><Input type="date" value={range.to} min={range.from} max={today} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
       </div>
-      <Button className="mt-4 w-full" icon="download" onClick={download}>Download CSV</Button>
+      <p className="mt-3 text-xs text-slate-500">Built from the ledger: opening balance, every movement with the balance after it, and the closing balance.</p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button icon="download" busy={busy === 'pdf'} disabled={!!busy} onClick={() => download('pdf')}>PDF</Button>
+        <Button variant="secondary" icon="download" busy={busy === 'csv'} disabled={!!busy} onClick={() => download('csv')}>CSV (spreadsheet)</Button>
+      </div>
     </Modal>
   );
 }
@@ -168,6 +178,9 @@ export default function Accounts() {
   const [accounts, setAccounts] = useState(null);
   const [error, setError] = useState(null);
   const [dialog, setDialog] = useState(null);
+  const [topUps, setTopUps] = useState(null);
+  const { user } = useAuth();
+  useEffect(() => { api('/topups/config').then(setTopUps).catch(() => {}); }, []);
   const [newType, setNewType] = useState('CURRENT');
 
   const load = useCallback((quiet) => api('/accounts').then(setAccounts).catch(quiet ? () => {} : setError), []);
@@ -236,7 +249,8 @@ export default function Accounts() {
               <div><dt className="text-slate-500">Available</dt><dd className="tabular font-semibold text-brand-800">{money(a.availableBalance)}</dd></div>
             </dl>
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'deposit', account: a })} disabled={a.status === 'CLOSED'}>Deposit</Button>
+              {topUps?.cardTopUps && <Button variant="secondary" icon="card" onClick={() => setDialog({ kind: 'card', account: a })} disabled={a.status !== 'ACTIVE'}>Add by card</Button>}
+              {topUps?.virtualDeposits !== false && <Button variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'deposit', account: a })} disabled={a.status === 'CLOSED'}>Deposit</Button>}
               <Button variant="secondary" icon="arrowUpRight" onClick={() => setDialog({ kind: 'withdraw', account: a })} disabled={a.status !== 'ACTIVE'}>Withdraw</Button>
               <Button variant="secondary" icon="sliders" onClick={() => setDialog({ kind: 'limits', account: a })}>Limits</Button>
               <Button variant="secondary" icon="download" onClick={() => setDialog({ kind: 'statement', account: a })}>Statement</Button>
@@ -245,6 +259,9 @@ export default function Accounts() {
           </Card>
         ))}
       </div>
+      {dialog?.kind === 'card' && (
+        <CardTopUpDialog account={dialog.account} config={topUps} user={user} onClose={() => setDialog(null)} onDone={load} />
+      )}
       {dialog?.kind === 'statement' && <StatementDialog account={dialog.account} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'limits' && <LimitsDialog account={dialog.account} onClose={() => setDialog(null)} />}
       {(dialog?.kind === 'deposit' || dialog?.kind === 'withdraw') && (

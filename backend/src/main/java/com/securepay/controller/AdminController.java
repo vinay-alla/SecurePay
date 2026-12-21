@@ -1,5 +1,11 @@
 package com.securepay.controller;
 
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import org.springframework.format.annotation.DateTimeFormat;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.PositiveOrZero;
+import com.securepay.repository.TransactionSearch;
 import com.securepay.dto.AccountDtos.AccountDto;
 import com.securepay.dto.AccountDtos.StatusChangeRequest;
 import com.securepay.dto.AdminDtos.*;
@@ -57,9 +63,15 @@ public class AdminController {
     @GetMapping("/transactions")
     public PageDto<TransactionDto> transactions(@RequestParam(required = false) BankTransaction.Status status,
                                                 @RequestParam(required = false) RiskLevel riskLevel,
+                                                @RequestParam(required = false) @Size(max = 100) String q,
+                                                @RequestParam(required = false) BankTransaction.Type type,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                                @RequestParam(required = false) @PositiveOrZero BigDecimal min,
+                                                @RequestParam(required = false) @PositiveOrZero BigDecimal max,
                                                 @RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
-        return transactions.adminList(status, riskLevel, page, size);
+        return transactions.adminList(new TransactionSearch(q, type, status, null, from, to, min, max, riskLevel), page, size);
     }
 
     @GetMapping("/transactions/{id}")

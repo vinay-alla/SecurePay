@@ -24,18 +24,23 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtFilter,
-                                           RateLimitFilter rateLimitFilter, SecurePayProperties props) throws Exception {
+                                           RateLimitFilter rateLimitFilter, PaymentRateLimitFilter paymentLimit,
+                                           SecurityHeaders securityHeaders, SecurePayProperties props) throws Exception {
         http
-                // Stateless JWT in the Authorization header (no cookies), so CSRF protection is not needed.
+                // API calls carry the access token in the Authorization header, which a forged cross-site request
+                // cannot add. The only cookie is the refresh token: SameSite=Strict, limited to /api/auth, and the two
+                // endpoints that read it also demand a custom header and a known Origin (AuthController.checkOrigin).
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> {
                 })
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .headers(h -> h.frameOptions(f -> f.sameOrigin())) // lets the dev H2 console render
+                .headers(h -> h.frameOptions(f -> f.sameOrigin()) // lets the dev H2 console render
+                        .addHeaderWriter(securityHeaders))
                 .authorizeHttpRequests(auth -> auth
                         // The end of a live stream: the request itself was already authorised when it started.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, RateLimitFilter.PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout", "/api/webhooks/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/support/faq", "/api/public/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/h2-console/**", "/error").permitAll()
@@ -59,7 +64,8 @@ public class SecurityConfig {
                             res.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"You do not have permission to do that.\"}");
                         }))
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(paymentLimit, JwtAuthFilter.class);
         return http.build();
     }
 
@@ -75,8 +81,10 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(props.corsOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Device-Id", "X-Payment-Pin"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Device-Id", "X-Payment-Pin",
+                "X-SecurePay-Client"));
         config.setExposedHeaders(List.of("Content-Disposition"));
+        config.setAllowCredentials(true); // the refresh cookie, for a frontend served from another origin in development
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
@@ -86,6 +94,13 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<JwtAuthFilter> jwtFilterRegistration(JwtAuthFilter filter) {
         FilterRegistrationBean<JwtAuthFilter> reg = new FilterRegistrationBean<>(filter);
+        reg.setEnabled(false);
+        return reg;
+    }
+
+    @Bean
+    public FilterRegistrationBean<PaymentRateLimitFilter> paymentLimitRegistration(PaymentRateLimitFilter filter) {
+        FilterRegistrationBean<PaymentRateLimitFilter> reg = new FilterRegistrationBean<>(filter);
         reg.setEnabled(false);
         return reg;
     }

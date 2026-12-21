@@ -7,7 +7,7 @@ import { usePin } from '../../components/Pin.jsx';
 import RiskPanel from '../../components/RiskPanel.jsx';
 import { Button, Card, ErrorBanner, Input, Loading, Select, Tabs } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
-import { api, dateTime, money, moneyShort, newIdempotencyKey } from '../../services/api.js';
+import { api, dateTime, money, moneyShort } from '../../services/api.js';
 
 const MODES = [
   { value: 'id', label: 'Pay ID', icon: 'sparkles', placeholder: 'name@securepay', hint: 'Their SecurePay Pay ID' },
@@ -125,7 +125,6 @@ export default function Pay() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const idemKey = useRef(newIdempotencyKey());
 
   useEffect(() => {
     api('/accounts').then((a) => {
@@ -145,7 +144,6 @@ export default function Pay() {
       // Pay exactly what was looked up: a typed account number must not be swapped for the primary account.
       setPayee({ ...p, target: value.trim() });
       setAcknowledged(false);
-      idemKey.current = newIdempotencyKey();
     } catch (err) {
       setError(err);
     } finally {
@@ -165,7 +163,7 @@ export default function Pay() {
       const res = await requestPin({
         amount, payee: payee.name,
         warning: payee.warningLevel === 'DANGER' ? payee.warnings?.[0] : null,
-        onPin: (pin) => api('/pay', { method: 'POST', idempotencyKey: idemKey.current,
+        onPin: (pin) => api('/pay', { method: 'POST', idempotent: true,
           body: { to: payee.target, amount, note: note || null, fromAccountId: fromAccountId ? Number(fromAccountId) : null, pin } }),
       });
       if (res) setResult(res);
@@ -181,7 +179,6 @@ export default function Pay() {
     setTo('');
     setAmount('');
     setNote('');
-    idemKey.current = newIdempotencyKey();
   };
 
   const filtered = useMemo(() => {

@@ -73,12 +73,14 @@ export default function Security() {
   const navigate = useNavigate();
   const [devices, setDevices] = useState(null);
   const [history, setHistory] = useState(null);
+  const [sessions, setSessions] = useState(null);
   const [profile, setProfile] = useState({ fullName: user.fullName, phone: user.phone || '', preferredLanguage: user.preferredLanguage || 'en' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
     api('/auth/devices').then(setDevices).catch(setError);
+    api('/auth/sessions').then(setSessions).catch(setError);
     api('/auth/login-history?size=15').then((r) => setHistory(r.items)).catch(setError);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -121,8 +123,15 @@ export default function Security() {
     const ok = await confirm({ title: 'Sign out on every device?', message: 'Including this one. You will need to sign in again.', confirmLabel: 'Sign out everywhere', danger: true });
     if (!ok) return;
     await api('/auth/logout-all', { method: 'POST' }).catch(() => {});
-    logout();
+    await logout();
     navigate('/login');
+  };
+
+  const endSession = async (s) => {
+    const ok = await confirm({ title: 'Sign out this browser?', message: `${describeAgent(s.userAgent)}, last used ${dateTime(s.lastUsedAt)}. It will need the password again.`, confirmLabel: 'Sign it out', danger: true });
+    if (!ok) return;
+    await api(`/auth/sessions/${s.id}`, { method: 'DELETE' }).then(() => toast('That browser was signed out')).catch((err) => toast(err, 'error'));
+    load();
   };
 
   const toggle = async (d) => {
@@ -176,6 +185,27 @@ export default function Security() {
           </Card>
         </div>
 
+        <Card title="Active sessions" subtitle="Browsers signed in to your account right now" className="lg:col-span-2">
+          {!sessions ? <Loading rows={2} /> : (
+            <ul className="divide-y divide-slate-100">
+              {sessions.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {describeAgent(s.userAgent)}{s.current && <span className="ml-2 rounded bg-emerald-50 px-1.5 text-xs text-emerald-800">this browser</span>}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Signed in {dateTime(s.createdAt)} · last active {dateTime(s.lastUsedAt)}{s.ipAddress && s.ipAddress !== 'hidden' ? ` · IP ${s.ipAddress}` : ''}
+                    </p>
+                  </div>
+                  {!s.current && <Button variant="secondary" icon="logout" onClick={() => endSession(s)}>Sign out</Button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-slate-500">Each browser stays signed in for up to 7 days without use. If a stolen copy of a sign-in is used, SecurePay notices, ends that session and warns you.</p>
+        </Card>
+
         <Card title="Devices" className="lg:col-span-2">
           {!devices ? <Loading rows={2} /> : (
             <ul className="divide-y divide-slate-100">
@@ -219,4 +249,12 @@ export default function Security() {
       </div>
     </>
   );
+}
+
+/** "Chrome on Windows" from a browser's user-agent text. */
+export function describeAgent(ua) {
+  if (!ua) return 'Unknown browser';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${browser} on ${os}` : browser;
 }

@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import jakarta.persistence.*;
 import org.hibernate.annotations.Immutable;
 
@@ -30,11 +31,11 @@ public class LedgerEntry {
     @Column(nullable = false)
     private Direction direction;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal amount;
+    @Column(nullable = false)
+    private long amountPaise;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal balanceAfter;
+    @Column(nullable = false)
+    private long balanceAfterPaise;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -42,21 +43,23 @@ public class LedgerEntry {
     protected LedgerEntry() {
     }
 
-    public LedgerEntry(BankTransaction transaction, Account account, Direction direction,
-                       BigDecimal amount, BigDecimal balanceAfter, Instant createdAt) {
+    /** Creating an entry is what moves the account's balance, so neither can happen without the other. */
+    public LedgerEntry(BankTransaction transaction, Account account, Direction direction, Instant createdAt) {
         this.transaction = transaction;
         this.account = account;
         this.direction = direction;
-        this.amount = amount;
-        this.balanceAfter = balanceAfter;
+        this.amountPaise = transaction.getAmountPaise();
         this.createdAt = createdAt;
+        account.apply(this);
+        this.balanceAfterPaise = account.getBalancePaise();
     }
 
     public Long getId() { return id; }
     public BankTransaction getTransaction() { return transaction; }
     public Account getAccount() { return account; }
     public Direction getDirection() { return direction; }
-    public BigDecimal getAmount() { return amount; }
-    public BigDecimal getBalanceAfter() { return balanceAfter; }
+    public BigDecimal getAmount() { return Money.toRupees(amountPaise); }
+    public BigDecimal getBalanceAfter() { return Money.toRupees(balanceAfterPaise); }
+    public long getAmountPaise() { return amountPaise; }
     public Instant getCreatedAt() { return createdAt; }
 }

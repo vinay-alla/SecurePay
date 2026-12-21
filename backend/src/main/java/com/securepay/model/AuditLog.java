@@ -26,17 +26,20 @@ public class AuditLog {
     @Column(length = 1000)
     private String details;
 
+    private String ipAddress;
+
     @Column(nullable = false)
     private Instant createdAt;
 
     protected AuditLog() {
     }
 
-    public AuditLog(String actor, String action, String target, String details, Instant createdAt) {
+    public AuditLog(String actor, String action, String target, String details, String ipAddress, Instant createdAt) {
         this.actor = actor;
         this.action = action;
         this.target = target;
         this.details = details;
+        this.ipAddress = ipAddress;
         this.createdAt = createdAt;
     }
 
@@ -45,5 +48,6 @@ public class AuditLog {
     public String getAction() { return action; }
     public String getTarget() { return target; }
     public String getDetails() { return details; }
+    public String getIpAddress() { return ipAddress; }
     public Instant getCreatedAt() { return createdAt; }
 }

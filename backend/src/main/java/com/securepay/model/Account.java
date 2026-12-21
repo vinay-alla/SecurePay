@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
@@ -32,12 +33,12 @@ public class Account {
     private Type type;
 
     /** Ledger balance: money actually in the account. */
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal balance = BigDecimal.ZERO;
+    @Column(nullable = false)
+    private long balancePaise;
 
     /** Money reserved for transactions waiting for OTP verification or admin review. */
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal heldBalance = BigDecimal.ZERO;
+    @Column(nullable = false)
+    private long heldBalancePaise;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -47,12 +48,9 @@ public class Account {
     private boolean systemAccount;
 
     /** Customer-chosen limits. Null means "use the bank-wide limit". They can only be lower than the bank's. */
-    @Column(precision = 19, scale = 2)
-    private BigDecimal perTxnLimit;
-    @Column(precision = 19, scale = 2)
-    private BigDecimal dailyLimit;
-    @Column(precision = 19, scale = 2)
-    private BigDecimal monthlyLimit;
+    private Long perTxnLimitPaise;
+    private Long dailyLimitPaise;
+    private Long monthlyLimitPaise;
 
     /** Set for verified merchant and biller accounts (e.g. UTILITIES, FOOD). */
     private String merchantCategory;
@@ -76,20 +74,35 @@ public class Account {
 
     /** What the customer can spend right now. */
     public BigDecimal getAvailableBalance() {
-        return balance.subtract(heldBalance);
+        return Money.toRupees(Math.subtractExact(balancePaise, heldBalancePaise));
     }
 
     public boolean isOwnedBy(Long userId) {
         return user != null && user.getId().equals(userId);
     }
 
+    /**
+     * The only way a balance changes: by applying a new ledger entry, which then records the balance it led to.
+     * There is deliberately no setBalance.
+     */
+    void apply(LedgerEntry entry) {
+        long signed = entry.getDirection() == LedgerEntry.Direction.CREDIT ? entry.getAmountPaise() : -entry.getAmountPaise();
+        balancePaise = Math.addExact(balancePaise, signed);
+        // The system cash account represents the bank's own money and may go negative; customers may not.
+        if (balancePaise < 0 && !systemAccount) {
+            throw new IllegalStateException("Posting would overdraw account " + accountNumber);
+        }
+    }
+
+    public long getBalancePaise() { return balancePaise; }
+
     public void hold(BigDecimal amount) {
-        heldBalance = heldBalance.add(amount);
+        heldBalancePaise = Math.addExact(heldBalancePaise, Money.toPaise(amount));
     }
 
     public void releaseHold(BigDecimal amount) {
-        heldBalance = heldBalance.subtract(amount);
-        if (heldBalance.signum() < 0) {
+        heldBalancePaise = Math.subtractExact(heldBalancePaise, Money.toPaise(amount));
+        if (heldBalancePaise < 0) {
             throw new IllegalStateException("Held balance cannot go negative on " + accountNumber);
         }
     }
@@ -98,19 +111,18 @@ public class Account {
     public String getAccountNumber() { return accountNumber; }
     public User getUser() { return user; }
     public Type getType() { return type; }
-    public BigDecimal getBalance() { return balance; }
-    public void setBalance(BigDecimal balance) { this.balance = balance; }
-    public BigDecimal getHeldBalance() { return heldBalance; }
+    public BigDecimal getBalance() { return Money.toRupees(balancePaise); }
+    public BigDecimal getHeldBalance() { return Money.toRupees(heldBalancePaise); }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
     public boolean isSystemAccount() { return systemAccount; }
     public Instant getCreatedAt() { return createdAt; }
-    public BigDecimal getPerTxnLimit() { return perTxnLimit; }
-    public void setPerTxnLimit(BigDecimal perTxnLimit) { this.perTxnLimit = perTxnLimit; }
-    public BigDecimal getDailyLimit() { return dailyLimit; }
-    public void setDailyLimit(BigDecimal dailyLimit) { this.dailyLimit = dailyLimit; }
-    public BigDecimal getMonthlyLimit() { return monthlyLimit; }
-    public void setMonthlyLimit(BigDecimal monthlyLimit) { this.monthlyLimit = monthlyLimit; }
+    public BigDecimal getPerTxnLimit() { return Money.toRupeesOrNull(perTxnLimitPaise); }
+    public void setPerTxnLimit(BigDecimal perTxnLimit) { this.perTxnLimitPaise = Money.toPaiseOrNull(perTxnLimit); }
+    public BigDecimal getDailyLimit() { return Money.toRupeesOrNull(dailyLimitPaise); }
+    public void setDailyLimit(BigDecimal dailyLimit) { this.dailyLimitPaise = Money.toPaiseOrNull(dailyLimit); }
+    public BigDecimal getMonthlyLimit() { return Money.toRupeesOrNull(monthlyLimitPaise); }
+    public void setMonthlyLimit(BigDecimal monthlyLimit) { this.monthlyLimitPaise = Money.toPaiseOrNull(monthlyLimit); }
     public String getMerchantCategory() { return merchantCategory; }
     public void setMerchantCategory(String merchantCategory) { this.merchantCategory = merchantCategory; }
     public boolean isMerchant() { return merchantCategory != null; }

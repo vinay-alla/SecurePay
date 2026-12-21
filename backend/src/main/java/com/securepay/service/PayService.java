@@ -48,10 +48,14 @@ public class PayService {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final com.securepay.security.FieldCipher cipher;
+
     public PayService(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       PaymentRequestRepository requests, BlockedContactRepository blocks, PayeeReportRepository reports,
                       TransactionService transactions, PinService pins, FraudCaseService fraudCases,
-                      AlertService alerts, AuditService audit, TransactionTemplate tx, Clock clock) {
+                      AlertService alerts, AuditService audit, TransactionTemplate tx, Clock clock,
+                      com.securepay.security.FieldCipher cipher) {
+        this.cipher = cipher;
         this.users = users;
         this.accounts = accounts;
         this.txns = txns;
@@ -215,33 +219,35 @@ public class PayService {
     /** The payer pays a request. The risk engine is told it is a request, which scammers abuse. */
     public TransactionResult payRequest(Long userId, String deviceId, String idemKey, Long requestId, PayRequestPayment req) {
         pins.authorize(userId, req.pin());
-        record Job(String toNumber, BigDecimal amount, String note, Long fromId) {
-        }
-        Job job = tx.execute(s -> {
-            PaymentRequest r = pendingRequestForPayer(userId, requestId);
+        // One database transaction holding the request's row lock, from checking that it is unpaid to marking it paid.
+        // A second attempt with another key waits here and then finds the request closed.
+        return tx.execute(s -> {
+            PaymentRequest r = requests.findForUpdate(requestId).filter(x -> x.getPayer().getId().equals(userId))
+                    .orElseThrow(() -> ApiException.notFound("Request not found"));
+            if (r.getStatus() == PaymentRequest.Status.PAID && r.getTransactionId() != null) {
+                var retried = transactions.alreadyPaidWith(userId, idemKey, r.getTransactionId());
+                if (retried.isPresent()) return retried.get();
+            }
+            requirePending(r);
             Account to = receivingAccount(r.getRequester());
             if (to == null) throw ApiException.badRequest("The requester has no account to receive money");
             Long from = req.fromAccountId() != null ? req.fromAccountId()
                     : Optional.ofNullable(receivingAccount(user(userId))).map(Account::getId).orElse(null);
             if (from == null) throw ApiException.badRequest("Open an account first");
-            return new Job(to.getAccountNumber(), r.getAmount(),
-                    "Request from " + r.getRequester().getFullName() + (r.getNote() == null ? "" : ": " + r.getNote()), from);
+            String note = "Request from " + r.getRequester().getFullName() + (r.getNote() == null ? "" : ": " + r.getNote());
+            TransactionResult result = transactions.transfer(userId, deviceId, idemKey,
+                    new TransferRequest(from, to.getAccountNumber(), r.getAmount(), BankTransaction.Category.TRANSFER, note), null, true);
+            String status = result.transaction().status();
+            if (!"FAILED".equals(status) && !"DECLINED".equals(status)) {
+                r.setTransactionId(result.transaction().id());
+                r.close(PaymentRequest.Status.PAID, clock.instant());
+                alerts.notify(r.getRequester(), "REQUEST_PAID", Alert.Severity.INFO,
+                        r.getPayer().getFullName() + " paid your request of " + r.getAmount().toPlainString()
+                                + ("COMPLETED".equals(status) ? "." : " (awaiting security checks)."),
+                        "COMPLETED".equals(status) ? result.transaction().id() : null);
+            }
+            return result;
         });
-        TransactionResult result = transactions.transfer(userId, deviceId, idemKey,
-                new TransferRequest(job.fromId(), job.toNumber(), job.amount(), BankTransaction.Category.TRANSFER, job.note()), null, true);
-        String status = result.transaction().status();
-        if (!"FAILED".equals(status) && !"DECLINED".equals(status)) {
-            tx.executeWithoutResult(s -> requests.findById(requestId).ifPresent(r -> {
-                if (r.getStatus() == PaymentRequest.Status.PENDING) {
-                    r.setTransactionId(result.transaction().id());
-                    r.close(PaymentRequest.Status.PAID, clock.instant());
-                    alerts.notify(r.getRequester(), "REQUEST_PAID", Alert.Severity.INFO,
-                            r.getPayer().getFullName() + " paid your request of " + r.getAmount().toPlainString()
-                                    + ("COMPLETED".equals(status) ? "." : " (awaiting security checks)."), result.transaction().id());
-                }
-            }));
-        }
-        return result;
     }
 
     @Transactional
@@ -255,7 +261,7 @@ public class PayService {
 
     @Transactional
     public RequestDto cancel(Long userId, Long requestId) {
-        PaymentRequest r = requests.findById(requestId).filter(x -> x.getRequester().getId().equals(userId))
+        PaymentRequest r = requests.findForUpdate(requestId).filter(x -> x.getRequester().getId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Request not found"));
         if (r.getStatus() != PaymentRequest.Status.PENDING) throw ApiException.conflict("This request is already " + r.getStatus().name().toLowerCase());
         r.close(PaymentRequest.Status.CANCELLED, clock.instant());
@@ -272,15 +278,19 @@ public class PayService {
     }
 
     private PaymentRequest pendingRequestForPayer(Long userId, Long requestId) {
-        PaymentRequest r = requests.findById(requestId).filter(x -> x.getPayer().getId().equals(userId))
+        PaymentRequest r = requests.findForUpdate(requestId).filter(x -> x.getPayer().getId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Request not found"));
+        requirePending(r);
+        return r;
+    }
+
+    private void requirePending(PaymentRequest r) {
         if (r.getStatus() == PaymentRequest.Status.PENDING && clock.instant().isAfter(r.getExpiresAt())) {
             r.close(PaymentRequest.Status.EXPIRED, clock.instant());
         }
         if (r.getStatus() != PaymentRequest.Status.PENDING) {
             throw ApiException.conflict("This request is already " + r.getStatus().name().toLowerCase());
         }
-        return r;
     }
 
     private RequestDto toDto(PaymentRequest r, Long viewerId) {
@@ -386,7 +396,7 @@ public class PayService {
             String digits = q.replaceAll("[^0-9]", "");
             if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
             String phone = digits;
-            found = digits.length() == 10 ? users.findByPhone(phone).map(this::receivingAccount) : Optional.empty();
+            found = digits.length() == 10 ? users.findByPhoneHash(cipher.lookupHash(phone)).map(this::receivingAccount) : Optional.empty();
         }
         return found.filter(a -> a != null && a.getUser() != null)
                 .orElseThrow(() -> ApiException.notFound("No SecurePay user found for \"" + q + "\". Check the Pay ID, phone number or account number."));

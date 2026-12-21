@@ -225,7 +225,7 @@ public class SupportService {
         Set<SupportTicket.Status> statuses = openOnly
                 ? EnumSet.of(SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS)
                 : EnumSet.allOf(SupportTicket.Status.class);
-        return PageDto.of(tickets.findByStatusInOrderByUpdatedAtDesc(statuses, PageRequest.of(page, Math.min(size, 100))),
+        return PageDto.of(tickets.findByStatusInOrderByUpdatedAtDesc(statuses, PageDto.request(page, size, 100)),
                 TicketDto::of);
     }
 

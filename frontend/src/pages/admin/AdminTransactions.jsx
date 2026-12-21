@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import RiskPanel from '../../components/RiskPanel.jsx';
-import { Button, Card, Empty, ErrorBanner, KeyValue, Loading, Modal, PageHeader, Pager, RiskBadge, Select, StatusBadge } from '../../components/ui.jsx';
+import { Button, Card, Empty, ErrorBanner, Input, KeyValue, Loading, Modal, PageHeader, Pager, RiskBadge, Select, StatusBadge } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useLive } from '../../context/Live.jsx';
 import { api, dateTime, money } from '../../services/api.js';
@@ -11,7 +11,8 @@ const REVERSIBLE = ['TRANSFER', 'BILL_PAYMENT', 'MERCHANT_PAYMENT'];
 
 export default function AdminTransactions() {
   const { toast, prompt } = useFeedback();
-  const [filter, setFilter] = useState({ status: '', riskLevel: '' });
+  const [filter, setFilter] = useState({ status: '', riskLevel: '', q: '' });
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -19,12 +20,18 @@ export default function AdminTransactions() {
 
   const load = useCallback((quiet) => {
     const q = new URLSearchParams({ page, size: 25 });
+    // Status, risk and text combine: e.g. HELD + CRITICAL + a customer's name.
     if (filter.status) q.set('status', filter.status);
-    else if (filter.riskLevel) q.set('riskLevel', filter.riskLevel);
+    if (filter.riskLevel) q.set('riskLevel', filter.riskLevel);
+    if (filter.q) q.set('q', filter.q);
     return api(`/admin/transactions?${q}`).then(setData).catch(quiet ? () => {} : setError);
   }, [filter, page]);
   useEffect(() => { load(); }, [load]);
   useLive(['transactions'], load);
+  useEffect(() => {
+    const id = setTimeout(() => { if (search.trim() !== filter.q) { setPage(0); setFilter((f) => ({ ...f, q: search.trim() })); } }, 350);
+    return () => clearTimeout(id);
+  }, [search, filter.q]);
 
   const open = (t) => api(`/admin/transactions/${t.id}`).then(setSelected).catch(setError);
 
@@ -47,12 +54,16 @@ export default function AdminTransactions() {
     <>
       <PageHeader icon="activity" title="Transaction monitoring"
                   action={
-                    <div className="flex gap-2">
-                      <Select aria-label="Status filter" value={filter.status} onChange={(e) => { setPage(0); setFilter({ status: e.target.value, riskLevel: '' }); }}>
+                    <div className="flex flex-wrap gap-2">
+                      <div className="w-56">
+                        <Input type="search" aria-label="Search transactions" placeholder="Name, account, reference"
+                               value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} />
+                      </div>
+                      <Select aria-label="Status filter" value={filter.status} onChange={(e) => { setPage(0); setFilter({ ...filter, status: e.target.value }); }}>
                         <option value="">Any status</option>
                         {STATUSES.map((s) => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}
                       </Select>
-                      <Select aria-label="Risk filter" value={filter.riskLevel} onChange={(e) => { setPage(0); setFilter({ status: '', riskLevel: e.target.value }); }}>
+                      <Select aria-label="Risk filter" value={filter.riskLevel} onChange={(e) => { setPage(0); setFilter({ ...filter, riskLevel: e.target.value }); }}>
                         <option value="">Any risk</option>
                         {LEVELS.map((s) => <option key={s} value={s}>{s}</option>)}
                       </Select>

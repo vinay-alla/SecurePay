@@ -34,8 +34,16 @@ export function deviceId() {
   return id;
 }
 
+/**
+ * The access token lives only in this tab's memory, so a script injected into the page cannot find it in storage, and
+ * it lasts 15 minutes. The refresh token is an HttpOnly cookie that page scripts cannot read at all; the browser sends
+ * it only to /api/auth/refresh and /api/auth/logout. localStorage keeps just the user's name and role for the menus.
+ */
+let memoryToken = null;
+const listeners = new Set();
+
 export const session = {
-  token: () => read(TOKEN_KEY),
+  token: () => memoryToken,
   user: () => {
     try {
       return JSON.parse(read(USER_KEY) || 'null');
@@ -44,14 +52,63 @@ export const session = {
     }
   },
   save(token, user) {
-    write(TOKEN_KEY, token);
-    write(USER_KEY, JSON.stringify(user));
+    memoryToken = token;
+    if (user) write(USER_KEY, JSON.stringify(user));
   },
   clear() {
-    write(TOKEN_KEY, null);
+    memoryToken = null;
     write(USER_KEY, null);
+    write(TOKEN_KEY, null); // tokens stored by older versions of the app
+    listeners.forEach((fn) => fn());
+  },
+  /** Called when the session ends without the user pressing "Sign out" (expired, revoked elsewhere). */
+  onEnded(fn) {
+    listeners.add(fn);
+    return () => { listeners.delete(fn); };
   },
 };
+
+/** Marks requests as coming from this app; the server refuses cookie-based calls without it (CSRF protection). */
+const CLIENT_HEADER = { 'X-SecurePay-Client': 'web' };
+let refreshing = null;
+
+async function doRefresh() {
+  const before = memoryToken;
+  const run = async () => {
+    // Another tab may have refreshed while this one waited for the lock; the cookie it left is the current one.
+    const res = await fetch('/api/auth/refresh', { method: 'POST', headers: { ...CLIENT_HEADER, 'X-Device-Id': deviceId() }, credentials: 'same-origin' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    session.save(data.token, data.user);
+    return data.token;
+  };
+  try {
+    // One refresh at a time across all tabs, so two tabs never race with the same one-time refresh cookie.
+    const token = navigator.locks?.request ? await navigator.locks.request('securepay-refresh', run) : await run();
+    if (!token && memoryToken === before) session.clear();
+    return token;
+  } catch {
+    return null; // offline: keep the session and let the caller report the network problem
+  }
+}
+
+/** A fresh access token from the refresh cookie, or null when the session has ended. Concurrent callers share one call. */
+export function refreshSession() {
+  if (!refreshing) refreshing = doRefresh().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+/** Ends this browser's session on the server (and its cookie), then forgets it locally. */
+export async function signOut() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', headers: CLIENT_HEADER, credentials: 'same-origin' });
+  } catch {
+    /* offline: the session still expires on its own */
+  }
+  memoryToken = null;
+  write(USER_KEY, null);
+  write(TOKEN_KEY, null);
+}
 
 export class ApiError extends Error {
   constructor(status, body) {
@@ -64,7 +121,40 @@ export class ApiError extends Error {
 /** New key per logical operation. Reuse the same key when retrying that operation. */
 export const newIdempotencyKey = () => crypto.randomUUID();
 
-export async function api(path, { method = 'GET', body, idempotencyKey, pin, raw = false } = {}) {
+/**
+ * Keys for requests sent with { idempotent: true }. The server refuses (409) a key reused for different contents, and
+ * replays the first answer for the same contents. So: the same request retried after a lost connection or a server
+ * error keeps its key (it can never be applied twice), while a changed request, or one sent again after a definite
+ * answer (paid, declined, wrong PIN...), gets a new key.
+ */
+const pendingKeys = new Map();
+const MAX_PENDING = 50;
+
+function keyFor(signature) {
+  let key = pendingKeys.get(signature);
+  if (!key) {
+    if (pendingKeys.size >= MAX_PENDING) pendingKeys.delete(pendingKeys.keys().next().value);
+    key = newIdempotencyKey();
+    pendingKeys.set(signature, key);
+  }
+  return key;
+}
+
+export async function api(path, options = {}) {
+  // After a page load the user is remembered but the access token is not: get one from the refresh cookie first.
+  if (!session.token() && session.user()) await refreshSession();
+  let res = await send(path, options);
+  if (res.status === 401 && session.token() !== null && res.sentToken) {
+    // The access token ran out (or this session was ended elsewhere). One refresh, then one retry.
+    const token = res.sentToken === session.token() ? await refreshSession() : session.token();
+    if (token) res = await send(path, options);
+  }
+  return handle(res, options);
+}
+
+async function send(path, { method = 'GET', body, idempotencyKey, idempotent, pin } = {}) {
+  const signature = idempotent ? `${method} ${path} ${JSON.stringify(body ?? null)} ${pin ?? ''}` : null;
+  if (signature) idempotencyKey = keyFor(signature);
   const headers = { 'X-Device-Id': deviceId() };
   const token = session.token();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -82,11 +172,17 @@ export async function api(path, { method = 'GET', body, idempotencyKey, pin, raw
   } catch {
     throw new ApiError(0, { message: 'Cannot reach the SecurePay server. Is the backend running on port 8080?' });
   }
+  res.sentToken = token;
+  // A definite answer: this exact request is finished, so sending it again later is a new payment with a new key.
+  if (signature && res.status < 500 && res.status !== 401) pendingKeys.delete(signature);
+  return res;
+}
 
-  if (res.status === 401 && token) {
+async function handle(res, { raw = false } = {}) {
+  if (res.status === 401 && res.sentToken) {
     session.clear();
     window.location.assign('/login?expired=1');
-    throw new ApiError(401, { message: 'Session expired' });
+    throw new ApiError(401, { message: 'Your session has ended. Please sign in again.' });
   }
   if (raw) {
     if (!res.ok) throw new ApiError(res.status, { message: await res.text() });

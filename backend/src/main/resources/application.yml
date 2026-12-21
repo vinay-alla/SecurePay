@@ -39,6 +39,9 @@ management:
         enabled: true
 
 springdoc:
+  api-docs:
+    # The API documentation is public on purpose (portfolio project); set to false to hide it.
+    enabled: ${API_DOCS_ENABLED:true}
   swagger-ui:
     path: /swagger-ui.html
 
@@ -51,17 +54,36 @@ securepay:
   # When set, /actuator/prometheus needs "Authorization: Bearer <token>". Leave empty for local Docker/Prometheus.
   metrics-token: ${METRICS_TOKEN:}
   jwt:
-    # DEV ONLY. Set JWT_SECRET (at least 32 characters) for any shared deployment.
+    # DEV ONLY. Outside the dev profile the server refuses to start with this published value.
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdefghijkl}
-    expiration-minutes: ${JWT_EXPIRATION_MINUTES:60}
+    # Short, because the browser renews it with its refresh token (see securepay.security).
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:15}
   security:
     max-failed-logins: 5
     lockout-minutes: 15
     login-requests-per-minute: 20
     # Every /api request, per client IP; 0 = off. render.yaml sets 300 for the public demo.
-    api-requests-per-minute: ${API_RATE_LIMIT:0}
+    api-requests-per-minute: ${API_RATE_LIMIT:600}
+    # Payments, PIN checks and one-time codes, per signed-in customer; 0 = off.
+    payment-requests-per-minute: ${PAYMENT_RATE_LIMIT:30}
+    # A browser stays signed in this long without being used, and never longer than session-max-days.
+    refresh-token-days: ${REFRESH_TOKEN_DAYS:7}
+    session-max-days: ${SESSION_MAX_DAYS:30}
     # New accounts per client IP per hour (0 = off); also limits how many verification emails one visitor can trigger.
     registrations-per-hour: ${REGISTRATION_RATE_LIMIT:0}
+  encryption:
+    # Encrypts phone numbers and authenticator secrets. Any long random text. Empty = derived from JWT_SECRET.
+    key: ${DATA_ENCRYPTION_KEY:}
+    # While changing the key: the old value, so existing rows can be read and re-encrypted at start-up.
+    previous-key: ${DATA_ENCRYPTION_PREVIOUS_KEY:}
+  # The free "Add money" button. Off = money only comes in through Razorpay (test mode) top-ups.
+  virtual-deposits: ${VIRTUAL_DEPOSITS:true}
+  razorpay:
+    # Test-mode keys from the Razorpay dashboard. A live key (rzp_live_...) is refused at start-up.
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    api-url: ${RAZORPAY_API_URL:https://api.razorpay.com}
   demo:
     # Public demo: banner with the demo logins, and all data wiped and re-seeded on reset-cron (bank time zone).
     public-demo: ${SECUREPAY_PUBLIC_DEMO:false}

@@ -143,7 +143,7 @@ class TransactionFlowTest {
     @Test
     void criticalRiskAfterPasswordChangeIsDeclined() {
         deposit(alice, aliceAcc.id(), "100000.00");
-        auth.changePassword(alice, new ChangePasswordRequest(PASSWORD, "Changed@98765"));
+        auth.changePassword(alice, new ChangePasswordRequest(PASSWORD, "Changed@98765"), new ClientInfo("127.0.0.1", "JUnit", "x"));
 
         // 25 + 20 + 15 + 10 (drain) + 20 (password just changed) = 90 -> CRITICAL
         TransactionResult r = transfer(alice, NEW_DEVICE, key(), "95000.00");

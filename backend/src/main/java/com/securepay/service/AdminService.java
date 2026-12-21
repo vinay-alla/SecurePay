@@ -1,5 +1,6 @@
 package com.securepay.service;
 
+import com.securepay.ledger.Money;
 import com.securepay.dto.AccountDtos.AccountDto;
 import com.securepay.dto.AdminDtos.*;
 import com.securepay.dto.AlertDto;
@@ -49,13 +50,13 @@ public class AdminService {
         Map<String, Long> byRisk = new LinkedHashMap<>();
         for (RiskLevel l : RiskLevel.values()) byRisk.put(l.name(), txns.countByRiskLevel(l));
         return new StatsDto(users.countByRole(User.Role.CUSTOMER), accounts.count() - 1, txns.count(),
-                byStatus, byRisk, accounts.sumCustomerBalances());
+                byStatus, byRisk, Money.toRupees(accounts.sumCustomerBalancesPaise()));
     }
 
     @Transactional(readOnly = true)
     public PageDto<CustomerDto> customers(int page, int size) {
         Instant now = clock.instant();
-        var result = users.findAll(PageRequest.of(page, Math.min(size, 100), Sort.by("id")));
+        var result = users.findAll(PageDto.request(page, size, 100, Sort.by("id")));
         return PageDto.of(result, u -> new CustomerDto(u.getId(), u.getFullName(), u.getEmail(), u.getStatus().name(),
                 u.isLocked(now), u.getCreatedAt(),
                 accounts.findByUserIdOrderByIdAsc(u.getId()).stream().map(AccountDto::of).toList()));
@@ -63,7 +64,7 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public PageDto<AuditLogDto> auditLogs(String action, int page, int size) {
-        PageRequest pr = PageRequest.of(page, Math.min(size, 200));
+        PageRequest pr = PageDto.request(page, size, 200);
         var result = action == null || action.isBlank()
                 ? auditLogs.findAllByOrderByCreatedAtDescIdDesc(pr)
                 : auditLogs.findByActionOrderByCreatedAtDescIdDesc(action.trim().toUpperCase(), pr);
@@ -74,7 +75,7 @@ public class AdminService {
     @Transactional(readOnly = true)
     public PageDto<AlertDto> fraudAlerts(int page, int size) {
         return PageDto.of(alerts.findBySeverityInOrderByCreatedAtDesc(
-                List.of(Alert.Severity.WARNING, Alert.Severity.CRITICAL), PageRequest.of(page, Math.min(size, 100))),
+                List.of(Alert.Severity.WARNING, Alert.Severity.CRITICAL), PageDto.request(page, size, 100)),
                 AlertDto::of);
     }
 
@@ -88,16 +89,15 @@ public class AdminService {
     @Transactional(readOnly = true)
     public ReconciliationDto reconcile() {
         List<String> problems = new ArrayList<>();
-        BigDecimal debits = ledger.totalDebits();
-        BigDecimal credits = ledger.totalCredits();
+        BigDecimal debits = Money.toRupees(ledger.totalDebitsPaise());
+        BigDecimal credits = Money.toRupees(ledger.totalCreditsPaise());
         if (debits.compareTo(credits) != 0) {
             problems.add("Total debits " + debits + " do not equal total credits " + credits);
         }
         Map<Long, BigDecimal> ledgerBalance = new HashMap<>();
         for (Object[] row : ledger.totalsByAccount()) {
-            BigDecimal c = new BigDecimal(row[1].toString());
-            BigDecimal d = new BigDecimal(row[2].toString());
-            ledgerBalance.put(((Number) row[0]).longValue(), c.subtract(d));
+            long paise = ((Number) row[1]).longValue() - ((Number) row[2]).longValue();
+            ledgerBalance.put(((Number) row[0]).longValue(), Money.toRupees(paise));
         }
         for (Account a : accounts.findAll()) {
             BigDecimal expected = ledgerBalance.getOrDefault(a.getId(), BigDecimal.ZERO);
@@ -108,7 +108,7 @@ public class AdminService {
                 problems.add(a.getAccountNumber() + ": held " + a.getHeldBalance() + " exceeds balance " + a.getBalance());
             }
         }
-        BigDecimal sum = accounts.sumAllBalances();
+        BigDecimal sum = Money.toRupees(accounts.sumAllBalancesPaise());
         if (sum.signum() != 0) {
             problems.add("Sum of all balances is " + sum + " (should be 0)");
         }

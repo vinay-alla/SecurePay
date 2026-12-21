@@ -22,16 +22,20 @@ public class IdempotencyRecord {
     @Column(nullable = false)
     private Long transactionId;
 
+    /** SHA-256 of what was asked for; null on rows from before this check existed. */
+    private String requestHash;
+
     @Column(nullable = false)
     private Instant createdAt;
 
     protected IdempotencyRecord() {
     }
 
-    public IdempotencyRecord(String key, Long userId, Long transactionId, Instant createdAt) {
+    public IdempotencyRecord(String key, Long userId, Long transactionId, String requestHash, Instant createdAt) {
         this.key = key;
         this.userId = userId;
         this.transactionId = transactionId;
+        this.requestHash = requestHash;
         this.createdAt = createdAt;
     }
 
@@ -39,5 +43,6 @@ public class IdempotencyRecord {
     public String getKey() { return key; }
     public Long getUserId() { return userId; }
     public Long getTransactionId() { return transactionId; }
+    public String getRequestHash() { return requestHash; }
     public Instant getCreatedAt() { return createdAt; }
 }

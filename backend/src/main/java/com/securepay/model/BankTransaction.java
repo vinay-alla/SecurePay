@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
@@ -51,8 +52,8 @@ public class BankTransaction {
     @JoinColumn(name = "to_account_id")
     private Account toAccount;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal amount;
+    @Column(nullable = false)
+    private long amountPaise;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -77,6 +78,7 @@ public class BankTransaction {
     private String otpHash;
     private Instant otpExpiresAt;
     private int otpAttempts;
+    private int otpResends;
     private String reviewedBy;
     private Long cardId;
     private Long scheduledPaymentId;
@@ -98,7 +100,7 @@ public class BankTransaction {
         this.initiatedBy = initiatedBy;
         this.fromAccount = fromAccount;
         this.toAccount = toAccount;
-        this.amount = amount;
+        this.amountPaise = Money.toPaise(amount);
         this.type = type;
         this.category = category;
         this.description = description;
@@ -134,7 +136,8 @@ public class BankTransaction {
     public User getInitiatedBy() { return initiatedBy; }
     public Account getFromAccount() { return fromAccount; }
     public Account getToAccount() { return toAccount; }
-    public BigDecimal getAmount() { return amount; }
+    public BigDecimal getAmount() { return Money.toRupees(amountPaise); }
+    public long getAmountPaise() { return amountPaise; }
     public Type getType() { return type; }
     public Category getCategory() { return category; }
     public Status getStatus() { return status; }
@@ -150,6 +153,8 @@ public class BankTransaction {
     public void setOtpHash(String otpHash) { this.otpHash = otpHash; }
     public Instant getOtpExpiresAt() { return otpExpiresAt; }
     public void setOtpExpiresAt(Instant otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; }
+    public int getOtpResends() { return otpResends; }
+    public void setOtpResends(int otpResends) { this.otpResends = otpResends; }
     public int getOtpAttempts() { return otpAttempts; }
     public void setOtpAttempts(int otpAttempts) { this.otpAttempts = otpAttempts; }
     public String getReviewedBy() { return reviewedBy; }

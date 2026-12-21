@@ -135,7 +135,7 @@ function UserMenu({ admin }) {
               <Icon name="shield" className="h-4 w-4" /> {t('nav.security')}
             </Link>
           )}
-          <button role="menuitem" onClick={() => { logout(); navigate('/login'); }}
+          <button role="menuitem" onClick={async () => { await logout(); navigate('/login'); }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50">
             <Icon name="logout" className="h-4 w-4" /> {t('top.signout')}
           </button>

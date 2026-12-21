@@ -1,7 +1,7 @@
 // Live updates: one long-lived request to /api/live that the server writes Server-Sent Events to.
 // Read with fetch instead of EventSource so the token travels in a header, never in a URL.
 
-import { session } from './api.js';
+import { refreshSession, session } from './api.js';
 
 const QUIET_LIMIT = 60_000; // the server writes at least every 20 s; longer silence means the connection is dead
 const MAX_DELAY = 15_000;
@@ -68,8 +68,8 @@ export function openLiveStream({ onReady, onChange, onDown }) {
   (async () => {
     let failures = 0;
     while (!stop.signal.aborted) {
-      const token = session.token();
-      if (!token) return;
+      const token = session.token() || (session.user() ? await refreshSession() : null);
+      if (!token || stop.signal.aborted) return;
       const started = Date.now();
       let status = 0;
       try {
@@ -80,7 +80,9 @@ export function openLiveStream({ onReady, onChange, onDown }) {
       if (stop.signal.aborted) return;
       onDown();
       if (status === 401) {
-        // Signed out elsewhere, or this tab just changed its password and is about to store a new token.
+        // Usually the 15-minute access token ran out: renew it. If that fails the session has ended; wait for a new one
+        // (this tab signing in again, or changing its password) instead of hammering the server.
+        if (session.token() === token) await refreshSession();
         while (!stop.signal.aborted && session.token() === token) await sleep(1000, stop.signal);
         failures = 0;
         continue;

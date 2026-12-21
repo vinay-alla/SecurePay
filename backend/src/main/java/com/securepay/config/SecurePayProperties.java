@@ -17,13 +17,29 @@ public record SecurePayProperties(
         Seed seed,
         Ml ml,
         Demo demo,
-        Mail mail) {
+        Mail mail,
+        Encryption encryption,
+        Razorpay razorpay,
+        boolean virtualDeposits) {
 
     public record Jwt(String secret, long expirationMinutes) {
     }
 
     public record Security(int maxFailedLogins, int lockoutMinutes, int loginRequestsPerMinute,
-                           int apiRequestsPerMinute, int registrationsPerHour) {
+                           int apiRequestsPerMinute, int registrationsPerHour, int paymentRequestsPerMinute,
+                           int refreshTokenDays, int sessionMaxDays) {
+    }
+
+    /** Keys for encrypted database fields; see FieldCipher. */
+    public record Encryption(String key, String previousKey) {
+    }
+
+    /** Test-mode only: StartupChecks refuses a live key. Blank keys switch card top-ups off. */
+    public record Razorpay(String keyId, String keySecret, String webhookSecret, String apiUrl) {
+
+        public boolean enabled() {
+            return !keyId.isBlank() && !keySecret.isBlank();
+        }
     }
 
     public record Demo(boolean publicDemo, String resetCron) {

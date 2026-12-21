@@ -1,5 +1,8 @@
 package com.securepay.repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import com.securepay.model.PaymentRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +16,13 @@ public interface PaymentRequestRepository extends JpaRepository<PaymentRequest, 
     List<PaymentRequest> findTop50ByPayerIdOrderByCreatedAtDesc(Long payerId);
 
     List<PaymentRequest> findTop50ByRequesterIdOrderByCreatedAtDesc(Long requesterId);
+
+    /** SELECT ... FOR UPDATE, so one request can never be paid, declined or cancelled twice at once. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from PaymentRequest r where r.id = :id")
+    Optional<PaymentRequest> findForUpdate(@Param("id") Long id);
+
+    Optional<PaymentRequest> findByTransactionId(Long transactionId);
 
     long countByRequesterIdAndStatus(Long requesterId, PaymentRequest.Status status);
 

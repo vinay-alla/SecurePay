@@ -70,7 +70,7 @@ public class CodeService {
      * right: used for authenticator-app sign-in, where the code comes from the app rather than from this service.
      */
     public User verify(String challenge, VerificationCode.Purpose purpose, BiPredicate<VerificationCode, User> check) {
-        Optional<VerificationCode> found = challenge == null ? Optional.empty() : repo.findByChallenge(challenge);
+        Optional<VerificationCode> found = challenge == null ? Optional.empty() : repo.findForUpdate(challenge);
         VerificationCode vc = found.filter(v -> v.getPurpose() == purpose)
                 .orElseThrow(() -> ApiException.badRequest("This code is invalid or has expired. Request a new one."));
         if (vc.isUsed() || clock.instant().isAfter(vc.getExpiresAt()) || vc.getAttempts() >= MAX_ATTEMPTS) {

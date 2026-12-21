@@ -161,13 +161,15 @@ class PaymentAppTest {
     }
 
     @Test
-    void classicTransferNeedsThePinOnceOneIsSet() {
-        assertThatThrownBy(() -> pins.requireIfSet(alice, null))
+    void everyPaymentNeedsThePin() {
+        assertThatThrownBy(() -> pins.authorize(alice, null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED));
-        pins.requireIfSet(alice, PIN); // no exception
+        pins.authorize(alice, PIN); // no exception
         Long noPin = register("NoPin");
-        pins.requireIfSet(noPin, null); // customers without a PIN keep the old behaviour
+        // A customer without a PIN is asked to set one first; payments are never let through without it.
+        assertThatThrownBy(() -> pins.authorize(noPin, null))
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED));
     }
 
     private Long register(String name) {

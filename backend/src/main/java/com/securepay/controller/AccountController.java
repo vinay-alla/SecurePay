@@ -27,7 +27,10 @@ public class AccountController {
     private final TransactionService transactions;
     private final com.securepay.service.PinService pins;
 
-    public AccountController(AccountService accounts, TransactionService transactions, com.securepay.service.PinService pins) {
+    private final com.securepay.service.StatementService statements;
+
+    public AccountController(AccountService accounts, TransactionService transactions, com.securepay.service.PinService pins, com.securepay.service.StatementService statements) {
+        this.statements = statements;
         this.accounts = accounts;
         this.transactions = transactions;
         this.pins = pins;
@@ -62,7 +65,7 @@ public class AccountController {
                                                       @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
                                                       @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                       @Valid @RequestBody MoneyRequest req) {
-        pins.requireIfSet(user.id(), pin);
+        pins.authorize(user.id(), pin);
         return TransactionController.respond(transactions.withdraw(user.id(), deviceId, idemKey, id, req));
     }
 
@@ -82,17 +85,19 @@ public class AccountController {
         return accounts.updateLimits(user.id(), id, req);
     }
 
+    /** Statement from the ledger: opening balance, every movement with a running balance, closing balance. */
     @GetMapping("/{id}/statement")
-    public ResponseEntity<String> statement(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
+    public ResponseEntity<byte[]> statement(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                                            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        if (to.isBefore(from) || from.plusDays(366).isBefore(to)) {
-            return ResponseEntity.badRequest().body("Choose a date range of at most one year");
-        }
-        String csv = transactions.statementCsv(user.id(), id, from, to);
+                                            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                            @RequestParam(defaultValue = "csv") @jakarta.validation.constraints.Pattern(regexp = "csv|pdf") String format) {
+        var s = statements.build(user.id(), id, from, to);
+        boolean pdf = "pdf".equals(format);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"statement-" + from + "-to-" + to + ".csv\"")
-                .contentType(new MediaType("text", "csv"))
-                .body(csv);
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"statement-" + s.accountNumber() + "-" + from
+                        + "-to-" + to + (pdf ? ".pdf" : ".csv") + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .contentType(pdf ? MediaType.APPLICATION_PDF : new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .body(pdf ? statements.pdf(s) : statements.csv(s));
     }
 }

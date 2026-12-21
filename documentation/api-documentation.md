@@ -4,7 +4,13 @@ Interactive docs: http://localhost:8080/swagger-ui.html (click **Authorize** and
 
 All endpoints are under `/api`. Send `Authorization: Bearer <token>` except for register/login.
 Send `X-Device-Id: <random id kept by the client>` so device recognition works.
-Money movements **require** `Idempotency-Key: <unique per operation>`; reuse it when retrying.
+Money movements **require** `Idempotency-Key: <unique per operation>`; reuse it when retrying. The same key with
+different contents gives 409. Every payment needs the payment PIN (428 when none is set yet).
+Money-moving POSTs are limited to 30 per minute per customer (`PAYMENT_RATE_LIMIT`, 429 after that).
+
+**Tokens:** login returns a 15-minute access token in the body and sets the refresh token as the cookie
+`sp_refresh` (HttpOnly, SameSite=Strict, Path=/api/auth). `POST /auth/refresh` with header `X-SecurePay-Client: web`
+returns a new access token and a new cookie; reusing an old refresh token ends the session.
 
 Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErrors":{...}}`.
 
@@ -15,6 +21,10 @@ Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErro
 | POST | `/auth/register` | `{fullName, email, password}` → `{token, expiresInSeconds, user}`; opens a savings account |
 | POST | `/auth/login` | `{email, password}` → token; 401 wrong credentials, 423 locked |
 | GET | `/auth/me` | Current user |
+| POST | `/auth/refresh` | Cookie + `X-SecurePay-Client` header → new access token, rotated cookie |
+| POST | `/auth/logout` | Ends this session and clears the cookie |
+| GET | `/auth/sessions` | Active sessions: device, IP, created, last used, `current` |
+| DELETE | `/auth/sessions/{id}` | Sign out one session |
 | POST | `/auth/change-password` | `{currentPassword, newPassword}` |
 | GET | `/auth/login-history` | Paged |
 | GET | `/auth/devices` | Devices seen for this user |
@@ -52,7 +62,17 @@ At most 30 streams per IP address and 500 in total; beyond that the answer is 50
 | POST | `/accounts/{id}/deposit` | `{amount, description?}` + Idempotency-Key |
 | POST | `/accounts/{id}/withdraw` | Same; risk-scored like a transfer |
 | POST | `/accounts/{id}/freeze` | Emergency lock (only an admin can unfreeze) |
-| GET | `/accounts/{id}/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` | CSV download |
+| GET | `/accounts/{id}/statement?from=YYYY-MM-DD&to=YYYY-MM-DD&format=pdf\|csv` | Statement from the ledger: opening, running and closing balance |
+
+## Card top-ups (Razorpay test mode)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/topups/config` | `{cardTopUps, keyId, min, max, virtualDeposits}` |
+| GET | `/topups` | My top-ups |
+| POST | `/topups` | `{accountId, amount}` + Idempotency-Key → Razorpay order to open Checkout with |
+| POST | `/topups/{id}/confirm` | `{razorpayOrderId, razorpayPaymentId, razorpaySignature}`; signature checked, payment fetched from Razorpay, credited once |
+| POST | `/webhooks/razorpay` | No login; `X-Razorpay-Signature` over the raw body; events deduplicated |
 
 ## Transactions
 
@@ -60,7 +80,7 @@ At most 30 streams per IP address and 500 in total; beyond that the answer is 50
 |---|---|---|
 | POST | `/transactions/transfer` | `{fromAccountId, toAccountNumber, amount, category?, description?}` |
 | POST | `/transactions/{id}/verify` | `{otp}` for PENDING_VERIFICATION |
-| GET | `/transactions` | My history, paged (`direction` is DEBIT/CREDIT from my point of view) |
+| GET | `/transactions` | My history, paged (`direction` is DEBIT/CREDIT from my point of view). Filters: `q` (name, reference, note), `direction`, `type`, `status`, `from`, `to` (dates), `min`, `max` (rupees) |
 | GET | `/transactions/{id}` | Detail + risk assessment (sender only) + my ledger entries |
 
 Money endpoints return a `TransactionResult`:
@@ -112,7 +132,7 @@ check fails (status FAILED); 400 validation; 404 not found or not yours.
 | POST | `/auth/forgot-password`, `/auth/reset-password` | Same answer for unknown emails; reset revokes all sessions |
 | POST | `/auth/verify-email/resend`, `/auth/verify-email` | Email verification with a one-time code |
 | PATCH | `/auth/profile` | `{fullName?, phone?, preferredLanguage?, twoFactorEnabled?}` |
-| POST | `/auth/logout-all` | Revokes every token (token version bump) |
+| POST | `/auth/logout-all` | Ends every session on every device |
 | GET / PUT | `/accounts/{id}/limits` | Customer limits; cannot exceed bank limits |
 | GET | `/payments/merchants` | Verified billers (`UTILITIES`) and merchants |
 | POST | `/payments/bill` | `{fromAccountId, billerAccountNumber, consumerNumber, amount}` + Idempotency-Key |

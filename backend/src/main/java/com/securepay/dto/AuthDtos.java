@@ -1,5 +1,7 @@
 package com.securepay.dto;
 
+import com.securepay.model.UserSession;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.securepay.model.LoginHistory;
 import com.securepay.model.TrustedDevice;
 import com.securepay.model.User;
@@ -50,14 +52,27 @@ public final class AuthDtos {
      * (authenticator app).
      */
     public record AuthResponse(String token, long expiresInSeconds, UserDto user, boolean newDevice,
-                               boolean twoFactorRequired, String challenge, String demoCode, String twoFactorMethod) {
+                               boolean twoFactorRequired, String challenge, String demoCode, String twoFactorMethod,
+                               @JsonIgnore String refreshToken) {
         public static AuthResponse session(String token, long expires, UserDto user, boolean newDevice,
-                                           String challenge, String demoCode) {
-            return new AuthResponse(token, expires, user, newDevice, false, challenge, demoCode, null);
+                                           String challenge, String demoCode, String refreshToken) {
+            return new AuthResponse(token, expires, user, newDevice, false, challenge, demoCode, null, refreshToken);
         }
 
         public static AuthResponse twoFactor(String challenge, String demoCode, String method) {
-            return new AuthResponse(null, 0, null, false, true, challenge, demoCode, method);
+            return new AuthResponse(null, 0, null, false, true, challenge, demoCode, method, null);
+        }
+    }
+
+    /**
+     * A signed-in browser. ipAddress is the last one it used (hidden on the public demo). current marks the browser
+     * asking.
+     */
+    public record SessionDto(Long id, String device, String userAgent, String ipAddress, Instant createdAt,
+                             Instant lastUsedAt, boolean current) {
+        public static SessionDto of(UserSession s, Long currentId) {
+            return new SessionDto(s.getId(), s.getDeviceId(), s.getUserAgent(), s.getIpAddress(), s.getCreatedAt(),
+                    s.getLastUsedAt(), s.getId().equals(currentId));
         }
     }
 
