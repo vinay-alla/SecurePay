@@ -121,6 +121,9 @@ public class TransactionService {
 
     @Transactional
     public TransactionResult deposit(Long userId, String idemKey, Long accountId, MoneyRequest req) {
+        if (!props.virtualDeposits()) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Free virtual deposits are off here. Add money by card instead.");
+        }
         String hash = requestHash(Type.DEPOSIT, accountId, req.amount(), req.description());
         Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
@@ -156,6 +159,32 @@ public class TransactionService {
         audit.log(user.getEmail(), "DEPOSIT", t.getReference(),
                 "status=" + t.getStatus() + " amount=" + t.getAmount() + " account=" + account.getAccountNumber());
         return new TransactionResult(TransactionDto.of(t, accountIdsOf(userId)), null, message, null, false);
+    }
+
+    /**
+     * Credits a card top-up that Razorpay reported as captured. The caller holds the top-up's row lock, so this runs
+     * once per top-up. Returns the deposit, or null when the account was closed in the meantime (the top-up is then
+     * marked for a refund by the caller).
+     */
+    public BankTransaction creditTopUp(Long userId, Long accountId, java.math.BigDecimal amount, String paymentId) {
+        User user = user(userId);
+        Account account = ownedAccount(userId, accountId);
+        Account cash = systemAccount();
+        ledger.lock(cash, account);
+        if (account.getStatus() == Account.Status.CLOSED) return null;
+        Instant now = clock.instant();
+        BankTransaction t = new BankTransaction(newReference(), user, cash, account, amount, Type.DEPOSIT, Category.OTHER,
+                "Card top-up (Razorpay test mode)", null, now);
+        t.setMerchantReference(paymentId);
+        t.setRiskScore(0);
+        t.setRiskLevel(RiskLevel.LOW);
+        txns.save(t);
+        ledger.post(t, cash, account, now);
+        t.complete(now);
+        alerts.notify(user, "MONEY_ADDED", Alert.Severity.INFO, "\u20B9" + t.getAmount().toPlainString()
+                + " was added to " + account.getAccountNumber() + " by card.", t.getId());
+        audit.log(user.getEmail(), "TOPUP_CREDITED", t.getReference(), "payment=" + paymentId + " amount=" + t.getAmount());
+        return t;
     }
 
     @Transactional

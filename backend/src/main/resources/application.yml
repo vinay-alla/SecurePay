@@ -76,12 +76,14 @@ securepay:
     key: ${DATA_ENCRYPTION_KEY:}
     # While changing the key: the old value, so existing rows can be read and re-encrypted at start-up.
     previous-key: ${DATA_ENCRYPTION_PREVIOUS_KEY:}
+  # The free "Add money" button. Off = money only comes in through Razorpay (test mode) top-ups.
+  virtual-deposits: ${VIRTUAL_DEPOSITS:true}
   razorpay:
     # Test-mode keys from the Razorpay dashboard. A live key (rzp_live_...) is refused at start-up.
     key-id: ${RAZORPAY_KEY_ID:}
     key-secret: ${RAZORPAY_KEY_SECRET:}
     webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
-    api-url: https://api.razorpay.com
+    api-url: ${RAZORPAY_API_URL:https://api.razorpay.com}
   demo:
     # Public demo: banner with the demo logins, and all data wiped and re-seeded on reset-cron (bank time zone).
     public-demo: ${SECUREPAY_PUBLIC_DEMO:false}

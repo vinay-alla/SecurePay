@@ -19,7 +19,8 @@ public record SecurePayProperties(
         Demo demo,
         Mail mail,
         Encryption encryption,
-        Razorpay razorpay) {
+        Razorpay razorpay,
+        boolean virtualDeposits) {
 
     public record Jwt(String secret, long expirationMinutes) {
     }
