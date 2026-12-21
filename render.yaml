@@ -2,7 +2,8 @@
 # below on the free plan. After the first deploy:
 #   1. copy the securepay-ml service's URL (https://securepay-ml-xxxx.onrender.com) into the securepay
 #      service's ML_URL variable (free services can't receive private-network traffic, so the public URL is used);
-#   2. optional: set RESEND_API_KEY and MAIL_FROM to email one-time codes. Without them codes are shown on screen.
+#   2. optional: set RAZORPAY_* (test keys) for card top-ups;
+#   3. optional: set RESEND_API_KEY and MAIL_FROM to email one-time codes. Without them codes are shown on screen.
 # Free-plan limits: services sleep after 15 idle minutes (first request then takes ~1 minute), and the free
 # database expires after 30 days. The demo data is wiped and re-seeded every day at
 # 03:00 IST, or at the next wake-up if the app was asleep then.
@@ -38,6 +39,9 @@ services:
         generateValue: true
       - key: METRICS_TOKEN
         generateValue: true
+      # Encrypts phone numbers and authenticator secrets at rest (AES-256-GCM).
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
       - key: FORWARD_HEADERS_STRATEGY
         value: native
       # Public demo: banner with the shared logins, daily reset, shared logins protected from lock-out.
@@ -56,6 +60,14 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM
+        sync: false
+      # Card top-ups through Razorpay, TEST MODE ONLY (a live rzp_live_ key is refused at start-up). Leave empty
+      # to keep top-ups off. Dashboard > Test mode > API keys, and Webhooks for the secret.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
 
   # Python fraud model (FastAPI). Trains at build time: on PaySim if ml-service/datasets/paysim.csv is committed,
