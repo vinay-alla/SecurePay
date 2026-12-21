@@ -1,5 +1,6 @@
 package com.securepay.service;
 
+import com.securepay.repository.TransactionSearch;
 import com.securepay.repository.PaymentRequestRepository;
 import com.securepay.ledger.Money;
 import com.securepay.config.SecurePayProperties;
@@ -365,19 +366,23 @@ public class TransactionService {
 
     // ------------------------------------------------------------------ customer queries
 
+    private static final org.springframework.data.domain.Sort NEWEST_FIRST =
+            org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Order.desc("createdAt"),
+                    org.springframework.data.domain.Sort.Order.desc("id"));
+
     @Transactional(readOnly = true)
-    public PageDto<TransactionDto> history(Long userId, int page, int size) {
+    public PageDto<TransactionDto> history(Long userId, TransactionSearch search, int page, int size) {
         Set<Long> mine = accountIdsOf(userId);
         if (mine.isEmpty()) return new PageDto<>(List.of(), page, size, 0, 0);
-        return PageDto.of(txns.findForAccounts(mine, PageDto.request(page, size, 100)),
-                t -> TransactionDto.of(t, mine));
+        return PageDto.of(txns.findAll(search.forCustomer(mine, props.zone()), PageDto.request(page, size, 100, NEWEST_FIRST)),
+                t -> TransactionDto.forCustomer(t, mine));
     }
 
     @Transactional(readOnly = true)
     public TransactionDetail detailForCustomer(Long userId, Long transactionId) {
         Set<Long> mine = accountIdsOf(userId);
         BankTransaction t = txns.findById(transactionId)
-                .filter(x -> involves(x, mine))
+                .filter(x -> visibleTo(x, mine))
                 .orElseThrow(() -> ApiException.notFound("Transaction not found"));
         // The recipient should not see the sender's risk assessment.
         RiskDto risk = t.getInitiatedBy().getId().equals(userId)
@@ -385,14 +390,14 @@ public class TransactionService {
         List<LedgerEntryDto> entries = ledgerEntries.findByTransactionIdOrderByIdAsc(t.getId()).stream()
                 .filter(e -> mine.contains(e.getAccount().getId()))
                 .map(LedgerEntryDto::of).toList();
-        return new TransactionDetail(TransactionDto.of(t, mine), risk, entries);
+        return new TransactionDetail(TransactionDto.forCustomer(t, mine), risk, entries);
     }
 
     /** Used by support to check that a disputed transaction belongs to the customer. */
     @Transactional(readOnly = true)
     public BankTransaction involvingCustomer(Long userId, Long transactionId) {
         Set<Long> mine = accountIdsOf(userId);
-        return txns.findById(transactionId).filter(x -> involves(x, mine))
+        return txns.findById(transactionId).filter(x -> visibleTo(x, mine))
                 .orElseThrow(() -> ApiException.notFound("Transaction not found"));
     }
 
@@ -513,15 +518,12 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public PageDto<TransactionDto> adminList(Status status, RiskLevel level, int page, int size) {
-        PageRequest pr = PageDto.request(page, size, 100);
-        if (status != null) {
-            return PageDto.of(txns.findByStatusOrderByCreatedAtAsc(status, pr), t -> TransactionDto.of(t, null));
-        }
-        if (level != null) {
-            return PageDto.of(txns.findByRiskLevelOrderByCreatedAtDesc(level, pr), t -> TransactionDto.of(t, null));
-        }
-        return PageDto.of(txns.findAllByOrderByCreatedAtDesc(pr), t -> TransactionDto.of(t, null));
+    /** Status and risk combine. The review queue (HELD) lists the oldest first, so nothing waits forever. */
+    public PageDto<TransactionDto> adminList(TransactionSearch search, int page, int size) {
+        org.springframework.data.domain.Sort order = search.status() == Status.HELD
+                ? org.springframework.data.domain.Sort.by("createdAt", "id") : NEWEST_FIRST;
+        return PageDto.of(txns.findAll(search.forAdmin(props.zone()), PageDto.request(page, size, 100, order)),
+                t -> TransactionDto.of(t, null));
     }
 
     @Transactional(readOnly = true)
@@ -819,6 +821,13 @@ public class TransactionService {
 
     private Set<Long> accountIdsOf(Long userId) {
         return accounts.findByUserIdOrderByIdAsc(userId).stream().map(Account::getId).collect(Collectors.toSet());
+    }
+
+    /** Same rule as TransactionSearch.forCustomer: what they sent, and what they received once it arrived. */
+    private static boolean visibleTo(BankTransaction t, Set<Long> accountIds) {
+        if (t.getFromAccount() != null && accountIds.contains(t.getFromAccount().getId())) return true;
+        return t.getToAccount() != null && accountIds.contains(t.getToAccount().getId())
+                && TransactionSearch.VISIBLE_TO_RECIPIENT.contains(t.getStatus());
     }
 
     private static boolean involves(BankTransaction t, Set<Long> accountIds) {

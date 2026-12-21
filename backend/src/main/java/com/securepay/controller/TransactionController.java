@@ -1,5 +1,13 @@
 package com.securepay.controller;
 
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import org.springframework.format.annotation.DateTimeFormat;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Pattern;
+import com.securepay.repository.TransactionSearch;
+import com.securepay.model.BankTransaction;
 import com.securepay.dto.PageDto;
 import com.securepay.dto.TransactionDtos.*;
 import com.securepay.security.AuthUser;
@@ -49,9 +57,17 @@ public class TransactionController {
 
     @GetMapping
     public PageDto<TransactionDto> history(@AuthenticationPrincipal AuthUser user,
+                                           @RequestParam(required = false) @Size(max = 100) String q,
+                                           @RequestParam(required = false) BankTransaction.Type type,
+                                           @RequestParam(required = false) BankTransaction.Status status,
+                                           @RequestParam(required = false) @Pattern(regexp = "DEBIT|CREDIT") String direction,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                           @RequestParam(required = false) @PositiveOrZero BigDecimal min,
+                                           @RequestParam(required = false) @PositiveOrZero BigDecimal max,
                                            @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "20") int size) {
-        return transactions.history(user.id(), page, size);
+        return transactions.history(user.id(), new TransactionSearch(q, type, status, direction, from, to, min, max, null), page, size);
     }
 
     @GetMapping("/{id}")

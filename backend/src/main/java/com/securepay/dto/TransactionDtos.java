@@ -61,6 +61,22 @@ public final class TransactionDtos {
                                  Instant createdAt, Instant completedAt, String merchantReference, Long cardId,
                                  Long reversalOf, boolean scheduled) {
 
+        /**
+         * The view for a customer. Someone who only received the money sees what arrived, not who at the sender's side
+         * typed it in, its fraud score or why it was held: that would tell a scammer how to get past the checks.
+         * Analyst names are never shown to customers.
+         */
+        public static TransactionDto forCustomer(BankTransaction t, Set<Long> viewerAccountIds) {
+            TransactionDto d = of(t, viewerAccountIds);
+            boolean sender = t.getFromAccount() != null && viewerAccountIds.contains(t.getFromAccount().getId());
+            return new TransactionDto(d.id, d.reference, d.type, d.category, d.status, d.amount, d.direction,
+                    d.fromAccountNumber, d.fromName, d.toAccountNumber, d.toName, d.description,
+                    sender ? d.riskScore : null, sender ? d.riskLevel : null, sender ? d.failureReason : null,
+                    sender ? d.initiatedBy : null, null, d.createdAt, d.completedAt, d.merchantReference, d.cardId,
+                    d.reversalOf, d.scheduled);
+        }
+
+        /** The full view, for analysts. */
         public static TransactionDto of(BankTransaction t, Set<Long> viewerAccountIds) {
             String direction = null;
             if (viewerAccountIds != null) {

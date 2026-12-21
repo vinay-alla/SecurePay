@@ -1,5 +1,6 @@
 package com.securepay.repository;
 
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import com.securepay.model.BankTransaction;
 import com.securepay.model.RiskLevel;
 import org.springframework.data.domain.Page;
@@ -13,7 +14,8 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
-public interface BankTransactionRepository extends JpaRepository<BankTransaction, Long> {
+public interface BankTransactionRepository extends JpaRepository<BankTransaction, Long>,
+        JpaSpecificationExecutor<BankTransaction> {
 
     @Query("""
             select t from BankTransaction t
