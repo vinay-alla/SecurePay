@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -30,8 +31,8 @@ public class ScheduledPayment {
     @Column(nullable = false)
     private String toAccountNumber;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal amount;
+    @Column(nullable = false)
+    private long amountPaise;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -70,7 +71,7 @@ public class ScheduledPayment {
         this.user = user;
         this.fromAccount = fromAccount;
         this.toAccountNumber = toAccountNumber;
-        this.amount = amount;
+        this.amountPaise = Money.toPaise(amount);
         this.category = category;
         this.description = description;
         this.frequency = frequency;
@@ -91,7 +92,7 @@ public class ScheduledPayment {
     public User getUser() { return user; }
     public Account getFromAccount() { return fromAccount; }
     public String getToAccountNumber() { return toAccountNumber; }
-    public BigDecimal getAmount() { return amount; }
+    public BigDecimal getAmount() { return Money.toRupees(amountPaise); }
     public BankTransaction.Category getCategory() { return category; }
     public String getDescription() { return description; }
     public Frequency getFrequency() { return frequency; }

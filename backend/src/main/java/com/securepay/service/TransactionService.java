@@ -1,5 +1,7 @@
 package com.securepay.service;
 
+import com.securepay.repository.PaymentRequestRepository;
+import com.securepay.ledger.Money;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.dto.AccountDtos.MoneyRequest;
 import com.securepay.dto.PageDto;
@@ -43,6 +45,7 @@ public class TransactionService {
 
     private static final Duration OTP_TTL = Duration.ofMinutes(5);
     private static final int MAX_OTP_ATTEMPTS = 3;
+    private static final int MAX_OTP_RESENDS = 3;
     private static final Set<Status> COUNTS_TOWARDS_LIMIT =
             EnumSet.of(Status.COMPLETED, Status.HELD, Status.PENDING_VERIFICATION);
     private static final Set<Type> REVERSIBLE = EnumSet.of(Type.TRANSFER, Type.BILL_PAYMENT, Type.MERCHANT_PAYMENT);
@@ -50,10 +53,11 @@ public class TransactionService {
     /** Everything needed to run one outgoing payment through the pipeline. */
     private record Payment(User user, Account from, Account to, BigDecimal amount, Type type, Category category,
                            String description, String deviceId, String idemKey, Card card, Long scheduleId,
-                           String merchantReference, boolean collectRequest) {
+                           String merchantReference, boolean collectRequest, String requestHash) {
         Payment(User user, Account from, Account to, BigDecimal amount, Type type, Category category,
-                String description, String deviceId, String idemKey, Card card, Long scheduleId, String merchantReference) {
-            this(user, from, to, amount, type, category, description, deviceId, idemKey, card, scheduleId, merchantReference, false);
+                String description, String deviceId, String idemKey, Card card, Long scheduleId, String merchantReference,
+                String requestHash) {
+            this(user, from, to, amount, type, category, description, deviceId, idemKey, card, scheduleId, merchantReference, false, requestHash);
         }
     }
 
@@ -77,6 +81,7 @@ public class TransactionService {
     private final SecureRandom random;
     private final com.securepay.config.PaymentMetrics metrics;
     private final MailService mail;
+    private final PaymentRequestRepository paymentRequests;
     private final TotpService totp;
 
     public TransactionService(AccountRepository accounts, BankTransactionRepository txns, UserRepository users,
@@ -86,7 +91,8 @@ public class TransactionService {
                               FraudCaseService fraudCases, BudgetService budgets, AlertService alerts,
                               AuditService audit, DeviceService devices, SecurePayProperties props, Clock clock,
                               SecureRandom random, com.securepay.config.PaymentMetrics metrics, MailService mail,
-                              TotpService totp) {
+                              TotpService totp, PaymentRequestRepository paymentRequests) {
+        this.paymentRequests = paymentRequests;
         this.mail = mail;
         this.totp = totp;
         this.accounts = accounts;
@@ -114,13 +120,16 @@ public class TransactionService {
 
     @Transactional
     public TransactionResult deposit(Long userId, String idemKey, Long accountId, MoneyRequest req) {
-        Optional<TransactionResult> replay = replay(userId, idemKey);
+        String hash = requestHash(Type.DEPOSIT, accountId, req.amount(), req.description());
+        Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
 
         User user = user(userId);
         Account account = ownedAccount(userId, accountId);
         Account cash = systemAccount();
         ledger.lock(cash, account);
+        replay = replay(userId, idemKey, hash); // an identical request may have finished while this one waited
+        if (replay.isPresent()) return replay.get();
         Instant now = clock.instant();
 
         BankTransaction t = new BankTransaction(newReference(), user, cash, account, req.amount(), Type.DEPOSIT,
@@ -138,7 +147,11 @@ public class TransactionService {
             t.complete(now);
             message = "Deposit completed";
         }
-        remember(userId, idemKey, t, now);
+        if (t.getStatus() == Status.COMPLETED) {
+            alerts.notify(user, "MONEY_ADDED", Alert.Severity.INFO, "\u20B9" + t.getAmount().toPlainString()
+                    + " was added to " + account.getAccountNumber() + ".", t.getId());
+        }
+        remember(userId, idemKey, hash, t, now);
         audit.log(user.getEmail(), "DEPOSIT", t.getReference(),
                 "status=" + t.getStatus() + " amount=" + t.getAmount() + " account=" + account.getAccountNumber());
         return new TransactionResult(TransactionDto.of(t, accountIdsOf(userId)), null, message, null, false);
@@ -146,12 +159,13 @@ public class TransactionService {
 
     @Transactional
     public TransactionResult withdraw(Long userId, String deviceId, String idemKey, Long accountId, MoneyRequest req) {
-        Optional<TransactionResult> replay = replay(userId, idemKey);
+        String hash = requestHash(Type.WITHDRAWAL, accountId, req.amount(), req.description());
+        Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
         User user = user(userId);
         Account from = ownedAccount(userId, accountId);
         return process(new Payment(user, from, systemAccount(), req.amount(), Type.WITHDRAWAL, Category.OTHER,
-                blankToDefault(req.description(), "Virtual withdrawal"), deviceId, idemKey, null, null, null));
+                blankToDefault(req.description(), "Virtual withdrawal"), deviceId, idemKey, null, null, null, hash));
     }
 
     @Transactional
@@ -169,7 +183,8 @@ public class TransactionService {
     @Transactional
     public TransactionResult transfer(Long userId, String deviceId, String idemKey, TransferRequest req, Long scheduleId,
                                       boolean collectRequest) {
-        Optional<TransactionResult> replay = replay(userId, idemKey);
+        String hash = requestHash(Type.TRANSFER, req.fromAccountId(), req.toAccountNumber().trim().toUpperCase(), req.amount(), req.category(), req.description());
+        Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
 
         User user = user(userId);
@@ -181,12 +196,13 @@ public class TransactionService {
         Category category = req.category() == null ? Category.TRANSFER : req.category();
         return process(new Payment(user, from, to, req.amount(), Type.TRANSFER, category,
                 blankToDefault(req.description(), "Transfer to " + to.getAccountNumber()), deviceId, idemKey,
-                null, scheduleId, null, collectRequest));
+                null, scheduleId, null, collectRequest, hash));
     }
 
     @Transactional
     public TransactionResult payBill(Long userId, String deviceId, String idemKey, BillPaymentRequest req) {
-        Optional<TransactionResult> replay = replay(userId, idemKey);
+        String hash = requestHash(Type.BILL_PAYMENT, req.fromAccountId(), req.billerAccountNumber(), req.consumerNumber(), req.amount());
+        Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
 
         User user = user(userId);
@@ -197,12 +213,13 @@ public class TransactionService {
         }
         String consumer = req.consumerNumber().trim().toUpperCase();
         return process(new Payment(user, from, biller, req.amount(), Type.BILL_PAYMENT, Category.UTILITIES,
-                biller.getUser().getFullName() + " bill " + consumer, deviceId, idemKey, null, null, consumer));
+                biller.getUser().getFullName() + " bill " + consumer, deviceId, idemKey, null, null, consumer, hash));
     }
 
     @Transactional
     public TransactionResult payMerchant(Long userId, String deviceId, String idemKey, MerchantPaymentRequest req) {
-        Optional<TransactionResult> replay = replay(userId, idemKey);
+        String hash = requestHash(Type.MERCHANT_PAYMENT, req.merchantAccountNumber(), req.fromAccountId(), req.cardId(), req.amount(), req.description());
+        Optional<TransactionResult> replay = replay(userId, idemKey, hash);
         if (replay.isPresent()) return replay.get();
 
         User user = user(userId);
@@ -225,7 +242,7 @@ public class TransactionService {
         String description = blankToDefault(req.description(), "Payment to " + merchant.getUser().getFullName())
                 + (card == null ? "" : " (card ••" + card.getLast4() + ")");
         return process(new Payment(user, from, merchant, req.amount(), Type.MERCHANT_PAYMENT, category, description,
-                deviceId, idemKey, card, null, null));
+                deviceId, idemKey, card, null, null, hash));
     }
 
     /** Customer enters the OTP for a transaction the risk engine marked MEDIUM. */
@@ -256,6 +273,7 @@ public class TransactionService {
             if (left <= 0) {
                 from.releaseHold(t.getAmount());
                 t.decline("Too many incorrect verification codes");
+                reopenRequest(t, now);
                 alerts.notify(user, "VERIFICATION_FAILED", Alert.Severity.CRITICAL,
                         "Transaction " + t.getReference() + " was declined after " + MAX_OTP_ATTEMPTS
                                 + " incorrect codes. If this was not you, freeze your account and contact support.", t.getId());
@@ -268,6 +286,7 @@ public class TransactionService {
         String failure = mandatoryCheck(from, t.getToAccount(), t.getAmount(), now, true, null);
         if (failure != null) {
             t.decline(failure);
+            reopenRequest(t, now);
             audit.log(user.getEmail(), "OTP_VERIFIED_BUT_BLOCKED", t.getReference(), failure);
             return result(t, mine, failure);
         }
@@ -290,10 +309,15 @@ public class TransactionService {
         if (t.getStatus() != Status.PENDING_VERIFICATION) {
             return result(t, mine, "This transaction is no longer waiting for verification");
         }
+        // Wrong guesses carry over to the new code; otherwise asking for codes would buy unlimited guesses.
+        if (t.getOtpResends() >= MAX_OTP_RESENDS) {
+            throw ApiException.badRequest("You have asked for the most codes allowed for one payment. Use the latest code, "
+                    + "or let this payment expire and start again.");
+        }
+        t.setOtpResends(t.getOtpResends() + 1);
         String otp = String.format("%06d", random.nextInt(1_000_000));
         t.setOtpHash(hashOtp(t.getReference(), otp));
         t.setOtpExpiresAt(clock.instant().plus(OTP_TTL));
-        t.setOtpAttempts(0);
         audit.log(t.getInitiatedBy().getEmail(), "OTP_RESENT", t.getReference(), null);
         RiskDto risk = assessments.findByTransactionId(t.getId()).map(RiskDto::of).orElse(null);
         String shown = mail.deliverCode(t.getInitiatedBy(), "approve payment " + t.getReference(), otp, OTP_TTL);
@@ -321,9 +345,19 @@ public class TransactionService {
         return txns.findExpiredPendingIds(clock.instant());
     }
 
+    /** A money request was marked paid while its payment waited for checks. If that payment then fails, it is owed again. */
+    private void reopenRequest(BankTransaction t, Instant now) {
+        paymentRequests.findByTransactionId(t.getId()).ifPresent(r -> {
+            r.reopen(now);
+            alerts.notify(r.getRequester(), "REQUEST_NOT_PAID", Alert.Severity.WARNING, r.getPayer().getFullName()
+                    + "'s payment of \u20B9" + r.getAmount().toPlainString() + " for your request did not go through.", null);
+        });
+    }
+
     private void expire(BankTransaction t) {
         t.getFromAccount().releaseHold(t.getAmount());
         t.decline("Verification code expired");
+        reopenRequest(t, clock.instant());
         alerts.notify(t.getInitiatedBy(), "VERIFICATION_EXPIRED", Alert.Severity.WARNING,
                 "Transaction " + t.getReference() + " was cancelled because it was not verified in time. Your funds were released.", t.getId());
         audit.log(t.getInitiatedBy().getEmail(), "OTP_EXPIRED", t.getReference(), null);
@@ -335,7 +369,7 @@ public class TransactionService {
     public PageDto<TransactionDto> history(Long userId, int page, int size) {
         Set<Long> mine = accountIdsOf(userId);
         if (mine.isEmpty()) return new PageDto<>(List.of(), page, size, 0, 0);
-        return PageDto.of(txns.findForAccounts(mine, PageRequest.of(page, Math.min(size, 100))),
+        return PageDto.of(txns.findForAccounts(mine, PageDto.request(page, size, 100)),
                 t -> TransactionDto.of(t, mine));
     }
 
@@ -396,6 +430,7 @@ public class TransactionService {
         Instant now = clock.instant();
         Account from = t.getFromAccount();
         User customer = t.getInitiatedBy();
+        refuseOwnPayment(reviewerEmail, t);
         from.releaseHold(t.getAmount());
         t.setReviewedBy(reviewerEmail);
         String noteText = note == null || note.isBlank() ? "" : " Note: " + note.trim();
@@ -415,11 +450,21 @@ public class TransactionService {
             return result(t, null, "Approved and completed");
         }
         t.decline("Rejected by fraud analyst." + noteText);
+        reopenRequest(t, now);
         fraudCases.onHeldTransactionReviewed(t, false, reviewerEmail, note);
         alerts.notify(customer, "TRANSACTION_REJECTED", Alert.Severity.WARNING,
                 "Your held transaction " + t.getReference() + " was rejected after review. The funds were released.", t.getId());
         audit.log(reviewerEmail, "TRANSACTION_REJECTED", t.getReference(), "amount=" + t.getAmount() + noteText);
         return result(t, null, "Rejected. Funds released back to the customer.");
+    }
+
+    /** Separation of duties: nobody decides on a payment they sent or would receive. */
+    private static void refuseOwnPayment(String staffEmail, BankTransaction t) {
+        User payee = t.getToAccount() == null ? null : t.getToAccount().getUser();
+        if (staffEmail.equalsIgnoreCase(t.getInitiatedBy().getEmail())
+                || (payee != null && staffEmail.equalsIgnoreCase(payee.getEmail()))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You can't decide on your own payment. Another analyst must do it.");
+        }
     }
 
     /**
@@ -436,6 +481,7 @@ public class TransactionService {
         if (original.getStatus() != Status.COMPLETED || !REVERSIBLE.contains(original.getType())) {
             throw ApiException.conflict("Only completed transfers and payments can be reversed");
         }
+        refuseOwnPayment(adminEmail, original);
         if (payee.getAvailableBalance().compareTo(original.getAmount()) < 0) {
             throw ApiException.conflict("The recipient's available balance (" + payee.getAvailableBalance().toPlainString()
                     + ") is lower than the amount. Freeze the recipient and recover the funds manually.");
@@ -468,7 +514,7 @@ public class TransactionService {
 
     @Transactional(readOnly = true)
     public PageDto<TransactionDto> adminList(Status status, RiskLevel level, int page, int size) {
-        PageRequest pr = PageRequest.of(page, Math.min(size, 100));
+        PageRequest pr = PageDto.request(page, size, 100);
         if (status != null) {
             return PageDto.of(txns.findByStatusOrderByCreatedAtAsc(status, pr), t -> TransactionDto.of(t, null));
         }
@@ -523,6 +569,9 @@ public class TransactionService {
 
     private TransactionResult processLocked(Payment p) {
         ledger.lock(p.from(), p.to());
+        // A duplicate sent at the same moment waits for the lock above; by now the first one has committed its result.
+        Optional<TransactionResult> replay = replay(p.user().getId(), p.idemKey(), p.requestHash());
+        if (replay.isPresent()) return replay.get();
         Instant now = clock.instant();
         Set<Long> mine = accountIdsOf(p.user().getId());
         String device = DeviceService.normalise(p.deviceId());
@@ -537,7 +586,7 @@ public class TransactionService {
         if (failure != null) {
             t.fail(failure);
             txns.save(t);
-            remember(p.user().getId(), p.idemKey(), t, now);
+            remember(p.user().getId(), p.idemKey(), p.requestHash(), t, now);
             audit.log(p.user().getEmail(), p.type() + "_FAILED", t.getReference(), "amount=" + p.amount() + " reason=" + failure);
             return result(t, mine, failure);
         }
@@ -565,6 +614,9 @@ public class TransactionService {
                 ledger.post(t, p.from(), p.to(), now);
                 t.complete(now);
                 onCompleted(t);
+                alerts.notify(p.user(), "PAYMENT_SENT", Alert.Severity.INFO, capitalise(label(p.type())) + " of \u20B9"
+                        + p.amount().toPlainString() + (p.type() == Type.WITHDRAWAL ? "" : " to " + ownerName(p.to()))
+                        + " completed.", t.getId());
                 message = capitalise(label(p.type())) + " completed";
             }
             case VERIFY -> {
@@ -600,7 +652,7 @@ public class TransactionService {
             default -> throw new IllegalStateException("Unknown decision " + risk.decision());
         }
 
-        remember(p.user().getId(), p.idemKey(), t, now);
+        remember(p.user().getId(), p.idemKey(), p.requestHash(), t, now);
         audit.log(p.user().getEmail(), p.type().name(), t.getReference(),
                 "amount=" + p.amount() + " from=" + p.from().getAccountNumber() + " to=" + p.to().getAccountNumber()
                         + " status=" + t.getStatus() + " score=" + risk.finalScore());
@@ -658,7 +710,7 @@ public class TransactionService {
         BigDecimal daily = min(rules.enabled("DAILY_LIMIT").map(FraudRule::getThreshold).orElse(null), from.getDailyLimit());
         if (daily != null) {
             Instant startOfDay = LocalDate.ofInstant(now, zone).atStartOfDay(zone).toInstant();
-            BigDecimal used = txns.sumOutgoingSince(from.getId(), startOfDay, COUNTS_TOWARDS_LIMIT);
+            BigDecimal used = Money.toRupees(txns.sumOutgoingPaiseSince(from.getId(), startOfDay, COUNTS_TOWARDS_LIMIT));
             if (used.add(amount).compareTo(daily) > 0) {
                 return "This would exceed the daily limit of " + daily.toPlainString()
                         + " (already used " + used.toPlainString() + " today)";
@@ -667,7 +719,7 @@ public class TransactionService {
         BigDecimal monthly = min(rules.enabled("MONTHLY_LIMIT").map(FraudRule::getThreshold).orElse(null), from.getMonthlyLimit());
         if (monthly != null) {
             Instant startOfMonth = LocalDate.ofInstant(now, zone).withDayOfMonth(1).atStartOfDay(zone).toInstant();
-            BigDecimal used = txns.sumOutgoingSince(from.getId(), startOfMonth, COUNTS_TOWARDS_LIMIT);
+            BigDecimal used = Money.toRupees(txns.sumOutgoingPaiseSince(from.getId(), startOfMonth, COUNTS_TOWARDS_LIMIT));
             if (used.add(amount).compareTo(monthly) > 0) {
                 return "This would exceed the monthly limit of " + monthly.toPlainString()
                         + " (already used " + used.toPlainString() + " this month)";
@@ -684,9 +736,16 @@ public class TransactionService {
 
     // ------------------------------------------------------------------ idempotency
 
-    private Optional<TransactionResult> replay(Long userId, String idemKey) {
+    /**
+     * The result of an earlier request with the same key, if there was one.
+     * The key must be reused only for the same payment: a different amount or recipient is refused.
+     */
+    private Optional<TransactionResult> replay(Long userId, String idemKey, String requestHash) {
         String key = validKey(idemKey);
         return idempotency.findByUserIdAndKey(userId, key).map(rec -> {
+            if (rec.getRequestHash() != null && !rec.getRequestHash().equals(requestHash)) {
+                throw ApiException.conflict("This Idempotency-Key was already used for a different payment. Use a new key.");
+            }
             BankTransaction t = txns.findById(rec.getTransactionId()).orElseThrow();
             RiskDto risk = assessments.findByTransactionId(t.getId()).map(RiskDto::of).orElse(null);
             return new TransactionResult(TransactionDto.of(t, accountIdsOf(userId)), risk,
@@ -695,8 +754,25 @@ public class TransactionService {
     }
 
     /** Saving fails with a unique-key violation if a concurrent duplicate got there first; that rolls this one back. */
-    private void remember(Long userId, String idemKey, BankTransaction t, Instant now) {
-        idempotency.save(new IdempotencyRecord(validKey(idemKey), userId, t.getId(), now));
+    private void remember(Long userId, String idemKey, String requestHash, BankTransaction t, Instant now) {
+        idempotency.save(new IdempotencyRecord(validKey(idemKey), userId, t.getId(), requestHash, now));
+    }
+
+    private static String requestHash(Type type, Object... parts) {
+        StringBuilder sb = new StringBuilder(type.name());
+        for (Object p : parts) {
+            String text = p == null ? "" : p instanceof BigDecimal amount ? Long.toString(Money.toPaise(amount)) : p.toString().trim();
+            sb.append('|').append(text.length()).append(':').append(text);
+        }
+        return sha256(sb.toString());
+    }
+
+    /** True when this key already paid with exactly this transaction (used to answer a retried money-request payment). */
+    @Transactional(readOnly = true)
+    public Optional<TransactionResult> alreadyPaidWith(Long userId, String idemKey, Long transactionId) {
+        return idempotency.findByUserIdAndKey(userId, validKey(idemKey))
+                .filter(r -> r.getTransactionId().equals(transactionId))
+                .flatMap(r -> replay(userId, idemKey, r.getRequestHash()));
     }
 
     private static String validKey(String key) {
@@ -789,10 +865,17 @@ public class TransactionService {
         return "\"" + safe + "\"";
     }
 
+    private static String ownerName(Account a) {
+        return a.getUser() == null ? a.getAccountNumber() : a.getUser().getFullName();
+    }
+
     private static String hashOtp(String reference, String otp) {
+        return sha256(reference + ":" + otp);
+    }
+
+    private static String sha256(String text) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest((reference + ":" + otp).getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

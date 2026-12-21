@@ -13,6 +13,9 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -45,6 +48,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<Map<String, Object>> handleUnreadable() {
         return body(HttpStatus.BAD_REQUEST, "Malformed request", null);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return body(HttpStatus.BAD_REQUEST, "Missing required parameter: " + ex.getParameterName(), null);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMethod() {
+        return body(HttpStatus.METHOD_NOT_ALLOWED, "This address does not support that method", null);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMediaType() {
+        return body(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request body as application/json", null);
+    }
+
+    /** Amounts with a fraction of a paisa, or too large to count in paise (see Money). */
+    @ExceptionHandler(ArithmeticException.class)
+    public ResponseEntity<Map<String, Object>> handleArithmetic() {
+        return body(HttpStatus.BAD_REQUEST, "Enter an amount in rupees with at most two decimals", null);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)

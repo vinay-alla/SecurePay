@@ -146,7 +146,7 @@ public class FraudCaseService {
             case "RESOLVED" -> EnumSet.of(FraudCase.Status.RESOLVED, FraudCase.Status.CLOSED);
             default -> OPEN;
         };
-        return PageDto.of(cases.findQueue(statuses, PageRequest.of(page, Math.min(size, 100))), CaseDto::of);
+        return PageDto.of(cases.findQueue(statuses, PageDto.request(page, size, 100)), CaseDto::of);
     }
 
     @Transactional(readOnly = true)

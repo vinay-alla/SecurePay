@@ -49,11 +49,11 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     /** Recent completed outgoing amounts: the customer's normal spending baseline. */
     @Query("""
-            select t.amount from BankTransaction t
+            select t.amountPaise from BankTransaction t
             where t.initiatedBy.id = :userId and t.status = :status and t.type in :types
             order by t.createdAt desc
             """)
-    List<BigDecimal> recentAmounts(@Param("userId") Long userId,
+    List<Long> recentAmountsPaise(@Param("userId") Long userId,
                                    @Param("status") BankTransaction.Status status,
                                    @Param("types") Collection<BankTransaction.Type> types,
                                    Pageable pageable);
@@ -79,22 +79,22 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
 
     @Query("""
             select count(t) from BankTransaction t
-            where t.initiatedBy.id = :userId and t.toAccount.id = :toAccountId and t.amount = :amount
+            where t.initiatedBy.id = :userId and t.toAccount.id = :toAccountId and t.amountPaise = :amountPaise
               and t.createdAt >= :since and t.status in :statuses
             """)
     long countSimilarSince(@Param("userId") Long userId,
                            @Param("toAccountId") Long toAccountId,
-                           @Param("amount") BigDecimal amount,
+                           @Param("amountPaise") long amountPaise,
                            @Param("since") Instant since,
                            @Param("statuses") Collection<BankTransaction.Status> statuses);
 
     /** Money that has left (or is reserved to leave) an account since a point in time; used for daily limits. */
     @Query("""
-            select coalesce(sum(t.amount), 0) from BankTransaction t
+            select coalesce(sum(t.amountPaise), 0) from BankTransaction t
             where t.fromAccount.id = :accountId and t.createdAt >= :since and t.status in :statuses
               and t.type not in (com.securepay.model.BankTransaction.Type.DEPOSIT, com.securepay.model.BankTransaction.Type.REVERSAL)
             """)
-    BigDecimal sumOutgoingSince(@Param("accountId") Long accountId,
+    long sumOutgoingPaiseSince(@Param("accountId") Long accountId,
                                 @Param("since") Instant since,
                                 @Param("statuses") Collection<BankTransaction.Status> statuses);
 

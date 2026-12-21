@@ -36,9 +36,11 @@ public final class AdminDtos {
                                     Boolean enabled) {
     }
 
-    public record AuditLogDto(Long id, String actor, String action, String target, String details, Instant createdAt) {
+    public record AuditLogDto(Long id, String actor, String action, String target, String details,
+                              String ipAddress, Instant createdAt) {
         public static AuditLogDto of(AuditLog a) {
-            return new AuditLogDto(a.getId(), a.getActor(), a.getAction(), a.getTarget(), a.getDetails(), a.getCreatedAt());
+            return new AuditLogDto(a.getId(), a.getActor(), a.getAction(), a.getTarget(), a.getDetails(),
+                    a.getIpAddress(), a.getCreatedAt());
         }
     }
 

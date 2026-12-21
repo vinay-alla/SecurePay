@@ -32,7 +32,7 @@ public class TransactionController {
                                                       @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
                                                       @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                       @Valid @RequestBody TransferRequest req) {
-        pins.requireIfSet(user.id(), pin);
+        pins.authorize(user.id(), pin);
         return respond(transactions.transfer(user.id(), deviceId, idemKey, req));
     }
 

@@ -18,8 +18,8 @@ import java.util.Optional;
 @Service
 public class JwtService {
 
-    /** What we trust from a verified token: who it is for and which session generation it belongs to. */
-    public record TokenClaims(Long userId, int tokenVersion) {
+    /** What we trust from a verified token: who it is for and which session it belongs to. */
+    public record TokenClaims(Long userId, int tokenVersion, Long sessionId) {
     }
 
     private final SecretKey key;
@@ -36,13 +36,13 @@ public class JwtService {
         this.clock = clock;
     }
 
-    public String issue(User user) {
+    public String issue(User user, Long sessionId) {
         Instant now = clock.instant();
         return Jwts.builder()
                 .subject(String.valueOf(user.getId()))
-                .claim("email", user.getEmail())
                 .claim("role", user.getRole().name())
                 .claim("tv", user.getTokenVersion())
+                .claim("sid", sessionId)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(expirationSeconds)))
                 .signWith(key)
@@ -63,7 +63,9 @@ public class JwtService {
                     .parseSignedClaims(token)
                     .getPayload();
             Number tv = claims.get("tv", Number.class);
-            return Optional.of(new TokenClaims(Long.valueOf(claims.getSubject()), tv == null ? 0 : tv.intValue()));
+            Number sid = claims.get("sid", Number.class);
+            return Optional.of(new TokenClaims(Long.valueOf(claims.getSubject()), tv == null ? 0 : tv.intValue(),
+                    sid == null ? null : sid.longValue()));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

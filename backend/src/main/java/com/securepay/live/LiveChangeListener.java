@@ -72,6 +72,7 @@ public class LiveChangeListener {
                 admins("tickets");
             }
             case User u -> queue(new Delivery(u.getId(), null));
+            case UserSession s when s.getRevokedAt() != null -> queue(new Delivery(s.getUserId(), null));
             default -> { }
         }
     }

@@ -45,7 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "securepay.scheduler.enabled=false",
         "securepay.demo.public-demo=true",
-        "securepay.security.login-requests-per-minute=1000"})
+        "securepay.security.login-requests-per-minute=1000",
+        "securepay.jwt.secret=test-only-0123456789abcdef0123456789abcdef"})
 @ActiveProfiles("postgres")
 @Import(TestClockConfig.class)
 class PostgresIntegrationTest {

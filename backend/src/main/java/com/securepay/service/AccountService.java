@@ -1,5 +1,6 @@
 package com.securepay.service;
 
+import com.securepay.ledger.Money;
 import com.securepay.dto.AccountDtos.AccountDto;
 import com.securepay.exception.ApiException;
 import com.securepay.ledger.LedgerService;
@@ -164,8 +165,8 @@ public class AccountService {
                 rules.enabled("PER_TXN_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
                 rules.enabled("DAILY_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
                 rules.enabled("MONTHLY_LIMIT").map(com.securepay.model.FraudRule::getThreshold).orElse(null),
-                txns.sumOutgoingSince(a.getId(), today.atStartOfDay(zone).toInstant(), statuses),
-                txns.sumOutgoingSince(a.getId(), today.withDayOfMonth(1).atStartOfDay(zone).toInstant(), statuses));
+                Money.toRupees(txns.sumOutgoingPaiseSince(a.getId(), today.atStartOfDay(zone).toInstant(), statuses)),
+                Money.toRupees(txns.sumOutgoingPaiseSince(a.getId(), today.withDayOfMonth(1).atStartOfDay(zone).toInstant(), statuses)));
     }
 
     @Transactional(readOnly = true)

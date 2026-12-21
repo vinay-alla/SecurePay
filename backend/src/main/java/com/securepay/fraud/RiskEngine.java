@@ -1,5 +1,6 @@
 package com.securepay.fraud;
 
+import com.securepay.ledger.Money;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.fraud.FraudRuleService.Rules;
 import com.securepay.fraud.RiskModels.MlPrediction;
@@ -75,9 +76,9 @@ public class RiskEngine {
         BigDecimal amount = ctx.amount();
 
         // ---- Behaviour: compare with the customer's own recent spending ----
-        List<BigDecimal> history = txns.recentAmounts(userId, Status.COMPLETED, OUTGOING, PageRequest.of(0, HISTORY_SIZE));
+        List<Long> history = txns.recentAmountsPaise(userId, Status.COMPLETED, OUTGOING, PageRequest.of(0, HISTORY_SIZE));
         BigDecimal average = history.isEmpty() ? BigDecimal.ZERO
-                : history.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                : Money.toRupees(history.stream().mapToLong(Long::longValue).sum())
                 .divide(BigDecimal.valueOf(history.size()), 2, RoundingMode.HALF_UP);
 
         if (history.size() >= MIN_HISTORY) {
@@ -170,7 +171,7 @@ public class RiskEngine {
         if (ctx.to() != null) {
             rules.enabled("POSSIBLE_DUPLICATE").ifPresent(r -> {
                 long minutes = rules.thresholdValue(r, "2").longValue();
-                long similar = txns.countSimilarSince(userId, ctx.to().getId(), amount,
+                long similar = txns.countSimilarSince(userId, ctx.to().getId(), Money.toPaise(amount),
                         ctx.now().minus(Duration.ofMinutes(minutes)), LIVE);
                 if (similar > 0) {
                     signals.add(signal(r, "same amount to the same account within " + minutes + " minutes"));

@@ -62,7 +62,7 @@ public class AccountController {
                                                       @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
                                                       @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                       @Valid @RequestBody MoneyRequest req) {
-        pins.requireIfSet(user.id(), pin);
+        pins.authorize(user.id(), pin);
         return TransactionController.respond(transactions.withdraw(user.id(), deviceId, idemKey, id, req));
     }
 

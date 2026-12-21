@@ -27,9 +27,12 @@ public class SchedulingConfig {
     private final ScheduleService schedules;
     private final TransactionService transactions;
     private final com.securepay.service.PayService payments;
+    private final com.securepay.service.SessionService sessions;
 
     public SchedulingConfig(ScheduleService schedules, TransactionService transactions,
-                            com.securepay.service.PayService payments) {
+                            com.securepay.service.PayService payments,
+                            com.securepay.service.SessionService sessions) {
+        this.sessions = sessions;
         this.schedules = schedules;
         this.transactions = transactions;
         this.payments = payments;
@@ -40,6 +43,7 @@ public class SchedulingConfig {
         try {
             int ran = schedules.runDue();
             payments.expireOld();
+            sessions.deleteOld();
             int expired = 0;
             for (Long id : transactions.expiredPendingIds()) {
                 if (transactions.expirePending(id)) expired++;

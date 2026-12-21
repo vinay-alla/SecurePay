@@ -9,10 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.Clock;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Fixed-window rate limits per client IP:
@@ -22,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>every /api request: api-requests-per-minute, so a public demo link cannot be hammered.</li>
  * </ul>
  * A limit of 0 turns that check off. Behind a proxy set FORWARD_HEADERS_STRATEGY=native so the client IP is
- * the visitor's, not the proxy's. In-memory, so it works for a single backend instance; use Redis for several.
+ * the visitor's, not the proxy's.
+ * Payments have their own limit per customer: see {@link PaymentRateLimitFilter}.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -32,16 +30,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/auth/register", "/api/auth/login", "/api/auth/login/verify",
             "/api/auth/forgot-password", "/api/auth/reset-password");
 
-    private record Window(long slot, int count) {
-    }
+    private static final long MINUTE = 60_000;
+    private static final long HOUR = 3_600_000;
 
-    private final Map<String, Window> windows = new ConcurrentHashMap<>();
+    private final RateLimiter limiter;
     private final SecurePayProperties.Security limits;
-    private final Clock clock;
 
-    public RateLimitFilter(SecurePayProperties props, Clock clock) {
+    public RateLimitFilter(SecurePayProperties props, RateLimiter limiter) {
         this.limits = props.security();
-        this.clock = clock;
+        this.limiter = limiter;
     }
 
     @Override
@@ -55,44 +52,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String ip = request.getRemoteAddr();
         String path = request.getRequestURI();
         boolean post = "POST".equals(request.getMethod());
-        long now = clock.millis();
 
         if (post && PUBLIC_AUTH_PATHS.contains(path)
-                && !allow("auth:" + ip, now / 60_000, limits.loginRequestsPerMinute())) {
+                && !limiter.allow("auth:" + ip, limits.loginRequestsPerMinute(), MINUTE)) {
             reject(response, "Too many attempts. Wait a minute and try again.");
             return;
         }
         if (post && "/api/auth/register".equals(path)
-                && !allow("register:" + ip, now / 3_600_000, limits.registrationsPerHour())) {
+                && !limiter.allow("register:" + ip, limits.registrationsPerHour(), HOUR)) {
             reject(response, "Too many new accounts from this network. Try again in an hour, or use the demo login.");
             return;
         }
-        if (!allow("api:" + ip, now / 60_000, limits.apiRequestsPerMinute())) {
+        if (!limiter.allow("api:" + ip, limits.apiRequestsPerMinute(), MINUTE)) {
             reject(response, "Too many requests. Slow down and try again in a minute.");
             return;
         }
         chain.doFilter(request, response);
     }
 
-    private boolean allow(String key, long slot, int limit) {
-        if (limit <= 0) return true;
-        Window w = windows.compute(key, (k, old) ->
-                old == null || old.slot() != slot ? new Window(slot, 1) : new Window(slot, old.count() + 1));
-        if (windows.size() > 50_000) {
-            windows.clear(); // crude memory bound; only ever loosens limits for one window
-        }
-        return w.count() <= limit;
-    }
-
-    private static void reject(HttpServletResponse response, String message) throws IOException {
+    static void reject(HttpServletResponse response, String message) throws IOException {
         response.setStatus(429);
         response.setHeader("Retry-After", "60");
         response.setContentType("application/json");
         response.getWriter().write("{\"status\":429,\"error\":\"Too Many Requests\",\"message\":\"" + message + "\"}");
-    }
-
-    /** Forget all counters (demo reset, tests). */
-    public void reset() {
-        windows.clear();
     }
 }

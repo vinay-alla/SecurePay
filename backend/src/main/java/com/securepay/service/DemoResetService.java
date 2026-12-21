@@ -3,7 +3,7 @@ package com.securepay.service;
 import com.securepay.config.DataSeeder;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.live.LiveUpdates;
-import com.securepay.security.RateLimitFilter;
+import com.securepay.security.RateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -48,14 +48,14 @@ public class DemoResetService {
     private final TransactionTemplate tx;
     private final DataSeeder seeder;
     private final PinService pins;
-    private final RateLimitFilter rateLimits;
+    private final RateLimiter rateLimits;
     private final MailService mail;
     private final LiveUpdates live;
     private final SecurePayProperties props;
     private final Clock clock;
 
     public DemoResetService(JdbcTemplate jdbc, TransactionTemplate tx, DataSeeder seeder, PinService pins,
-                            RateLimitFilter rateLimits, MailService mail, LiveUpdates live,
+                            RateLimiter rateLimits, MailService mail, LiveUpdates live,
                             SecurePayProperties props, Clock clock) {
         this.jdbc = jdbc;
         this.tx = tx;
@@ -90,6 +90,8 @@ public class DemoResetService {
         tx.executeWithoutResult(status -> {
             List<String> tables = tables();
             if (postgres()) {
+                // The audit log and the ledger refuse to be emptied unless this transaction says it means to.
+                jdbc.execute("SET LOCAL securepay.allow_truncate = 'on'");
                 jdbc.execute("TRUNCATE TABLE " + String.join(", ", tables) + " CONTINUE IDENTITY CASCADE");
             } else {
                 jdbc.execute("SET REFERENTIAL_INTEGRITY FALSE");

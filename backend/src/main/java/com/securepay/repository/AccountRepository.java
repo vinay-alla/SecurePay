@@ -23,14 +23,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByMerchantCategoryIsNotNullOrderByIdAsc();
 
-    /** SELECT ... FOR UPDATE: blocks other transactions from changing this row until we commit. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.id = :id")
-    Optional<Account> findByIdForUpdate(@Param("id") Long id);
+    @Query("select coalesce(sum(a.balancePaise), 0) from Account a")
+    long sumAllBalancesPaise();
 
-    @Query("select coalesce(sum(a.balance), 0) from Account a")
-    BigDecimal sumAllBalances();
-
-    @Query("select coalesce(sum(a.balance), 0) from Account a where a.systemAccount = false")
-    BigDecimal sumCustomerBalances();
+    @Query("select coalesce(sum(a.balancePaise), 0) from Account a where a.systemAccount = false")
+    long sumCustomerBalancesPaise();
 }

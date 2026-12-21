@@ -203,7 +203,10 @@ class FeatureTest {
         String email = "reset-" + UUID.randomUUID() + "@test.local";
         auth.register(new RegisterRequest("Reset Me", email, PASSWORD), new ClientInfo("127.0.0.1", "JUnit", TRUSTED));
 
-        ChallengeResponse challenge = auth.forgotPassword(new ForgotPasswordRequest(email));
+        // Without email, the code is shown on screen only to a browser the customer already uses...
+        // ...never to a stranger, who would otherwise take the account over.
+        assertThat(auth.forgotPassword(new ForgotPasswordRequest(email), new ClientInfo("10.0.0.9", "Attacker", "other-browser")).demoCode()).isNull();
+        ChallengeResponse challenge = auth.forgotPassword(new ForgotPasswordRequest(email), new ClientInfo("127.0.0.1", "JUnit", TRUSTED));
         assertThat(challenge.demoCode()).hasSize(6);
         auth.resetPassword(new ResetPasswordRequest(challenge.challenge(), challenge.demoCode(), "Brand@New123"));
 
@@ -212,7 +215,7 @@ class FeatureTest {
         assertThatThrownBy(() -> auth.resetPassword(new ResetPasswordRequest(challenge.challenge(), challenge.demoCode(), "Other@New123")))
                 .isInstanceOf(ApiException.class);
         // Unknown emails get the same kind of answer, so the endpoint cannot be used to find customers.
-        assertThat(auth.forgotPassword(new ForgotPasswordRequest("nobody-" + UUID.randomUUID() + "@test.local")).challenge()).hasSize(64);
+        assertThat(auth.forgotPassword(new ForgotPasswordRequest("nobody-" + UUID.randomUUID() + "@test.local"), new ClientInfo("127.0.0.1", "JUnit", TRUSTED)).challenge()).hasSize(64);
     }
 
     @Test

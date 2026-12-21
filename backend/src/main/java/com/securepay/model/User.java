@@ -1,11 +1,15 @@
 package com.securepay.model;
 
+import org.hibernate.annotations.DynamicUpdate;
+import com.securepay.security.FieldCipher;
+import com.securepay.security.EncryptedText;
 import com.securepay.live.LiveChangeListener;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
 @Entity
+@DynamicUpdate // only changed columns, so saving a profile never overwrites a failure counter another request just raised
 @EntityListeners(LiveChangeListener.class)
 @Table(name = "users")
 public class User {
@@ -43,7 +47,10 @@ public class User {
     private int tokenVersion;
     private boolean twoFactorEnabled;
     private boolean emailVerified;
+    /** Encrypted in the database; phoneHash is its keyed hash for look-ups and uniqueness. */
+    @Convert(converter = EncryptedText.class)
     private String phone;
+    private String phoneHash;
 
     @Column(nullable = false)
     private String preferredLanguage = "en";
@@ -113,7 +120,10 @@ public class User {
     public boolean isEmailVerified() { return emailVerified; }
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
     public String getPhone() { return phone; }
-    public void setPhone(String phone) { this.phone = phone; }
+    public void setPhone(String phone, FieldCipher cipher) {
+        this.phone = phone;
+        this.phoneHash = cipher.lookupHash(phone);
+    }
     public String getPreferredLanguage() { return preferredLanguage; }
     public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
     public String getPayId() { return payId; }

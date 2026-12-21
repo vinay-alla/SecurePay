@@ -50,6 +50,7 @@ public class DataSeeder implements ApplicationRunner {
     private final com.securepay.repository.PayeeReportRepository payeeReports;
     private final com.securepay.repository.PaymentRequestRepository paymentRequests;
     private final com.securepay.service.FraudCaseService fraudCases;
+    private final com.securepay.security.FieldCipher cipher;
 
     public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
@@ -57,7 +58,9 @@ public class DataSeeder implements ApplicationRunner {
                       com.securepay.service.PayService payService,
                       com.securepay.repository.PayeeReportRepository payeeReports,
                       com.securepay.repository.PaymentRequestRepository paymentRequests,
-                      com.securepay.service.FraudCaseService fraudCases) {
+                      com.securepay.service.FraudCaseService fraudCases,
+                      com.securepay.security.FieldCipher cipher) {
+        this.cipher = cipher;
         this.fraudCases = fraudCases;
         this.payService = payService;
         this.payeeReports = payeeReports;
@@ -148,9 +151,9 @@ public class DataSeeder implements ApplicationRunner {
         devices.save(new TrustedDevice(demo.getId(), "seed-device", "Seeded device", true, now));
 
         // Payment-app identity for the demo people: phone numbers and the demo PIN (test values from config).
-        demo.setPhone("9876500001");
-        ravi.setPhone("9876500002");
-        meera.setPhone("9876500003");
+        demo.setPhone("9876500001", cipher);
+        ravi.setPhone("9876500002", cipher);
+        meera.setPhone("9876500003", cipher);
         demo.setPinHash(encoder.encode(seed.demoPin()));
         List.of(demo, ravi, meera).forEach(payService::assignPayId);
 

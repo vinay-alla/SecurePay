@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -56,20 +55,13 @@ public class LedgerService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void post(BankTransaction txn, Account debit, Account credit, Instant now) {
-        BigDecimal amount = txn.getAmount();
-        if (amount.signum() <= 0) {
+        if (txn.getAmountPaise() <= 0) {
             throw new IllegalArgumentException("Ledger amount must be positive");
         }
         if (debit.getId().equals(credit.getId())) {
             throw new IllegalArgumentException("Debit and credit account must differ");
         }
-        // The system cash account represents the bank's own money and may go negative; customers may not.
-        if (!debit.isSystemAccount() && debit.getBalance().compareTo(amount) < 0) {
-            throw new IllegalStateException("Posting would overdraw account " + debit.getAccountNumber());
-        }
-        debit.setBalance(debit.getBalance().subtract(amount));
-        credit.setBalance(credit.getBalance().add(amount));
-        entries.save(new LedgerEntry(txn, debit, LedgerEntry.Direction.DEBIT, amount, debit.getBalance(), now));
-        entries.save(new LedgerEntry(txn, credit, LedgerEntry.Direction.CREDIT, amount, credit.getBalance(), now));
+        entries.save(new LedgerEntry(txn, debit, LedgerEntry.Direction.DEBIT, now));
+        entries.save(new LedgerEntry(txn, credit, LedgerEntry.Direction.CREDIT, now));
     }
 }

@@ -1,5 +1,6 @@
 package com.securepay.model;
 
+import com.securepay.ledger.Money;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -43,8 +44,8 @@ public class Card {
     private boolean onlineEnabled = true;
     private boolean internationalEnabled;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal perTxnLimit;
+    @Column(nullable = false)
+    private long perTxnLimitPaise;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -61,7 +62,7 @@ public class Card {
         this.holderName = holderName;
         this.expiryMonth = expiryMonth;
         this.expiryYear = expiryYear;
-        this.perTxnLimit = perTxnLimit;
+        this.perTxnLimitPaise = Money.toPaise(perTxnLimit);
         this.createdAt = createdAt;
     }
 
@@ -79,7 +80,7 @@ public class Card {
     public void setOnlineEnabled(boolean onlineEnabled) { this.onlineEnabled = onlineEnabled; }
     public boolean isInternationalEnabled() { return internationalEnabled; }
     public void setInternationalEnabled(boolean internationalEnabled) { this.internationalEnabled = internationalEnabled; }
-    public BigDecimal getPerTxnLimit() { return perTxnLimit; }
-    public void setPerTxnLimit(BigDecimal perTxnLimit) { this.perTxnLimit = perTxnLimit; }
+    public BigDecimal getPerTxnLimit() { return Money.toRupees(perTxnLimitPaise); }
+    public void setPerTxnLimit(BigDecimal perTxnLimit) { this.perTxnLimitPaise = Money.toPaise(perTxnLimit); }
     public Instant getCreatedAt() { return createdAt; }
 }

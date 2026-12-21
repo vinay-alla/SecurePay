@@ -1,5 +1,9 @@
 package com.securepay.service;
 
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.EntityManager;
+import com.securepay.security.FieldCipher;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.exception.ApiException;
 import com.securepay.model.Alert;
@@ -31,7 +35,7 @@ import java.util.List;
  * Google Authenticator, Microsoft Authenticator, 1Password and others.
  *
  * <ul>
- *   <li>The shared secret is stored encrypted with AES-256-GCM, under a key derived from the server's JWT secret.</li>
+ *   <li>The shared secret is stored encrypted with AES-256-GCM, under a key derived from DATA_ENCRYPTION_KEY (see FieldCipher).</li>
  *   <li>A code is accepted for the current step and one step either side (clock drift), and each step can be used
  *       only once, so a code read over someone's shoulder cannot be replayed.</li>
  *   <li>Eight single-use recovery codes are shown once when TOTP is turned on and stored only as SHA-256 hashes.</li>
@@ -57,13 +61,18 @@ public class TotpService {
     private final AuditService audit;
     private final Clock clock;
     private final SecureRandom random;
-    private final SecretKeySpec encryptionKey;
+    private final FieldCipher cipher;
+    private final PasswordGuard guard;
+    @PersistenceContext
+    private EntityManager em;
 
     private final com.securepay.config.DemoAccounts demoAccounts;
 
     public TotpService(UserRepository users, PasswordEncoder passwords, AlertService alerts, AuditService audit,
                        Clock clock, SecureRandom random, SecurePayProperties props,
-                       com.securepay.config.DemoAccounts demoAccounts) {
+                       com.securepay.config.DemoAccounts demoAccounts, FieldCipher cipher, PasswordGuard guard) {
+        this.cipher = cipher;
+        this.guard = guard;
         this.users = users;
         this.demoAccounts = demoAccounts;
         this.passwords = passwords;
@@ -71,8 +80,7 @@ public class TotpService {
         this.audit = audit;
         this.clock = clock;
         this.random = random;
-        this.encryptionKey = new SecretKeySpec(sha256(("totp-secret-key:" + props.jwt().secret())
-                .getBytes(StandardCharsets.UTF_8)), "AES");
+
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +98,7 @@ public class TotpService {
         byte[] secret = new byte[20];
         random.nextBytes(secret);
         String base32 = base32(secret);
-        u.setTotpSecret(encrypt(base32));
+        u.setTotpSecret(cipher.encrypt(base32));
         String label = URLEncoder.encode("SecurePay:" + u.getEmail(), StandardCharsets.UTF_8).replace("+", "%20");
         String uri = "otpauth://totp/" + label + "?secret=" + base32 + "&issuer=SecurePay&algorithm=SHA1&digits="
                 + DIGITS + "&period=" + STEP_SECONDS;
@@ -124,7 +132,7 @@ public class TotpService {
     public void disable(Long userId, String password, String code) {
         User u = user(userId);
         if (!u.isTotpEnabled()) throw ApiException.badRequest("Authenticator sign-in is not on");
-        if (password == null || !passwords.matches(password, u.getPasswordHash())) throw ApiException.badRequest("Your password is incorrect");
+        guard.confirm(u, password, "Your password is incorrect");
         if (!verify(u, code)) throw ApiException.badRequest("That code is not right");
         u.setTotpEnabled(false);
         u.setTotpSecret(null);
@@ -140,6 +148,9 @@ public class TotpService {
      * removed; a used time step is remembered so the same code cannot be used twice. Call inside a transaction.
      */
     public boolean verify(User u, String code) {
+        // Two sign-ins racing with the same code: the second one must see the step the first one used.
+        em.flush();
+        em.refresh(u, LockModeType.PESSIMISTIC_WRITE);
         if (!u.isTotpEnabled() || code == null) return false;
         String c = code.trim().replace(" ", "");
         if (c.matches("\\d{6}")) return checkCode(u, c);
@@ -157,7 +168,7 @@ public class TotpService {
 
     private boolean checkCode(User u, String code) {
         if (code == null || !code.trim().matches("\\d{6}") || u.getTotpSecret() == null) return false;
-        byte[] secret = decodeBase32(decrypt(u.getTotpSecret()));
+        byte[] secret = decodeBase32(cipher.decryptTotpSecret(u.getTotpSecret()));
         long now = clock.instant().getEpochSecond() / STEP_SECONDS;
         for (long step = now - 1; step <= now + 1; step++) {
             if (u.getTotpLastStep() != null && step <= u.getTotpLastStep()) continue; // replay
@@ -235,33 +246,6 @@ public class TotpService {
             }
         }
         return Arrays.copyOf(out.array(), out.position());
-    }
-
-    private String encrypt(String plain) {
-        try {
-            byte[] iv = new byte[12];
-            random.nextBytes(iv);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, encryptionKey, new GCMParameterSpec(128, iv));
-            byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
-            var out = new java.io.ByteArrayOutputStream();
-            out.writeBytes(iv);
-            out.writeBytes(ct);
-            return Base64.getEncoder().encodeToString(out.toByteArray());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private String decrypt(String stored) {
-        try {
-            byte[] all = Base64.getDecoder().decode(stored);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, encryptionKey, new GCMParameterSpec(128, all, 0, 12));
-            return new String(c.doFinal(all, 12, all.length - 12), StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Could not decrypt the authenticator secret (was JWT_SECRET changed?)", e);
-        }
     }
 
     private static byte[] sha256(byte[] in) {

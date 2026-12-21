@@ -54,7 +54,7 @@ public class PaymentController {
                                                      @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
                                                      @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                      @Valid @RequestBody BillPaymentRequest req) {
-        pins.requireIfSet(user.id(), pin);
+        pins.authorize(user.id(), pin);
         return TransactionController.respond(transactions.payBill(user.id(), deviceId, idemKey, req));
     }
 
@@ -64,7 +64,7 @@ public class PaymentController {
                                                          @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
                                                          @RequestHeader(value = com.securepay.service.PinService.HEADER, required = false) String pin,
                                                          @Valid @RequestBody MerchantPaymentRequest req) {
-        pins.requireIfSet(user.id(), pin);
+        pins.authorize(user.id(), pin);
         return TransactionController.respond(transactions.payMerchant(user.id(), deviceId, idemKey, req));
     }
 
