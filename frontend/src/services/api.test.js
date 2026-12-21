@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, initials, money, moneyShort, newIdempotencyKey, session, timeAgo } from './api.js';
+import { api, ApiError, signOut, initials, money, moneyShort, newIdempotencyKey, session, timeAgo } from './api.js';
 
 describe('formatting helpers', () => {
   it('formats rupees the Indian way', () => {
@@ -69,5 +69,54 @@ describe('api client', () => {
     const err = await api('/accounts').catch((e) => e);
     expect(err.status).toBe(0);
     expect(err.message).toMatch(/Cannot reach the SecurePay server/);
+  });
+
+  it('after a reload gets an access token from the refresh cookie before the first call', async () => {
+    localStorage.setItem('securepay.user', JSON.stringify({ id: 1 }));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => (url === '/api/auth/refresh'
+      ? new Response(JSON.stringify({ token: 'fresh', user: { id: 1 } }), { status: 200 })
+      : new Response('[]', { status: 200 })));
+    await api('/accounts');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/refresh');
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer fresh');
+    expect(localStorage.getItem('securepay.token')).toBeNull(); // never written to storage
+  });
+
+  it('renews an expired access token once and repeats the request', async () => {
+    session.save('old', { id: 1 });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === '/api/auth/refresh') return new Response(JSON.stringify({ token: 'new', user: { id: 1 } }), { status: 200 });
+      return new Response('{"ok":true}', { status: init.headers.Authorization === 'Bearer new' ? 200 : 401 });
+    });
+    expect(await api('/accounts')).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('signing out tells the server, so the refresh cookie stops working', async () => {
+    session.save('t', { id: 1 });
+    const fetchMock = reply(200, { message: 'Signed out' });
+    await signOut();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/logout');
+    expect(session.token()).toBeNull();
+    expect(session.user()).toBeNull();
+  });
+
+  it('keeps the idempotency key for a retry after a lost connection, and uses a new one for any other request', async () => {
+    session.save('t', { id: 1 });
+    const keys = [];
+    let fail = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      keys.push(init.headers['Idempotency-Key']);
+      if (fail) { fail = false; throw new TypeError('Failed to fetch'); }
+      return new Response('{"transaction":{"status":"COMPLETED"}}', { status: 200 });
+    });
+    const pay = (amount) => api('/pay', { method: 'POST', body: { amount }, idempotent: true }).catch(() => null);
+    await pay(100); // connection lost
+    await pay(100); // same payment retried: same key, so it can never be charged twice
+    await pay(100); // finished; paying the same amount again is a new payment
+    await pay(250); // different contents: different key
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+    expect(new Set(keys.slice(1)).size).toBe(3);
   });
 });

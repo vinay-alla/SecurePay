@@ -121,7 +121,7 @@ export default function Security() {
     const ok = await confirm({ title: 'Sign out on every device?', message: 'Including this one. You will need to sign in again.', confirmLabel: 'Sign out everywhere', danger: true });
     if (!ok) return;
     await api('/auth/logout-all', { method: 'POST' }).catch(() => {});
-    logout();
+    await logout();
     navigate('/login');
   };
 

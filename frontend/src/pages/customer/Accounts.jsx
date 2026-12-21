@@ -6,11 +6,10 @@ import { Button, Card, ErrorBanner, Field, Input, Loading, Modal, Notice, PageHe
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
-import { api, money, newIdempotencyKey } from '../../services/api.js';
+import { api, money } from '../../services/api.js';
 
 function MoneyDialog({ account, kind, onClose, onDone }) {
   const [amount, setAmount] = useState('');
-  const [key] = useState(newIdempotencyKey); // one key per dialog, reused if the user retries
   const { requestPin, pinElement } = usePin();
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
@@ -21,7 +20,7 @@ function MoneyDialog({ account, kind, onClose, onDone }) {
     setBusy(true);
     setError(null);
     try {
-      const send = (pin) => api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotencyKey: key, pin });
+      const send = (pin) => api(`/accounts/${account.id}/${kind}`, { method: 'POST', body: { amount }, idempotent: true, pin });
       // Money going out needs the payment PIN; adding virtual funds does not.
       const res = kind === 'withdraw' ? await requestPin({ amount, title: 'Approve withdrawal', onPin: send }) : await send();
       if (!res) return;
