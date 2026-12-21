@@ -48,7 +48,7 @@ public class GlobalExceptionHandler {
     /** A query parameter that breaks a rule, such as a search text over 100 characters or a negative amount. */
     @ExceptionHandler({org.springframework.web.method.annotation.HandlerMethodValidationException.class,
             jakarta.validation.ConstraintViolationException.class})
-    public ResponseEntity<Map<String, Object>> handleParameterRules(Exception ex) {
+    public ResponseEntity<Map<String, Object>> handleParameterRules() {
         return body(HttpStatus.BAD_REQUEST, "One of the parameters is not valid", null);
     }
 

@@ -11,7 +11,7 @@ import java.util.List;
  */
 final class SimplePdf {
 
-    final class Page {
+    static final class Page {
         private final StringBuilder content = new StringBuilder();
 
         void text(double x, double y, double size, boolean bold, String text) {

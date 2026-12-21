@@ -49,13 +49,17 @@ public class FieldCipher {
         this.oldTotpKey = new SecretKeySpec(sha256("totp-secret-key:" + jwt), "AES");
     }
 
+    private static final int MAX_PLAIN_CHARS = 4096;
+
     public String encrypt(String plain) {
         if (plain == null) return null;
+        // Only short values (phone numbers, TOTP secrets) are encrypted; a cap keeps buffer sizes far from overflow.
+        if (plain.length() > MAX_PLAIN_CHARS) throw new IllegalArgumentException("Value too long to encrypt");
         Key key = keys.get(0);
         byte[] iv = new byte[12];
         random.nextBytes(iv);
         byte[] ct = run(Cipher.ENCRYPT_MODE, key.aes(), iv, plain.getBytes(StandardCharsets.UTF_8));
-        byte[] out = ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct).array();
+        byte[] out = ByteBuffer.allocate(Math.addExact(iv.length, ct.length)).put(iv).put(ct).array();
         return PREFIX + key.id() + ":" + Base64.getEncoder().encodeToString(out);
     }
 
