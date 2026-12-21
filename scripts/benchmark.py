@@ -4,6 +4,8 @@ limits, rule engine, behavioural checks, ML call when enabled, ledger posting, a
 ledger is still consistent.
 
 Usage (with the stack running):  python scripts/benchmark.py [--payments 1000] [--clients 10]
+Start the backend with PAYMENT_RATE_LIMIT=0 and API_RATE_LIMIT=0 first: the normal per-customer limit
+(30 payments a minute) would otherwise turn most benchmark payments into HTTP 429.
 Admin credentials are read from backend/src/main/resources/application.yml (local test values).
 Only the Python standard library is used.
 """

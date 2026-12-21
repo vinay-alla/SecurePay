@@ -38,7 +38,7 @@ async function call(path, { method = 'GET', token, body } = {}) {
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, text, json };
+  return { status: res.status, text, json, headers: res.headers };
 }
 
 async function waitUntilReady() {
@@ -59,7 +59,8 @@ async function login({ email, password }) {
   const r = await call('/api/auth/login', { method: 'POST', body: { email, password } });
   if (r.status !== 200) return { error: `HTTP ${r.status} ${r.text.slice(0, 120)}` };
   if (r.json?.twoFactorRequired) return { error: 'two-step sign-in is turned on for this account' };
-  return { token: r.json?.token };
+  const cookie = r.headers.get('set-cookie') || '';
+  return { token: r.json?.token, cookieSafe: /sp_refresh=/.test(cookie) && /HttpOnly/i.test(cookie) && /SameSite=Strict/i.test(cookie), leaked: 'refreshToken' in (r.json || {}) };
 }
 
 console.log(`SecurePay smoke test against ${base}${requireMl ? ' (ML required)' : ''}`);
@@ -73,6 +74,8 @@ if (process.env.SMOKE_VIA_NGINX !== '1') {
 
 const page = await call('/');
 check(page.status === 200 && page.text.includes('id="root"'), 'web app is served at /', `HTTP ${page.status}`);
+const csp = page.headers.get('content-security-policy') || '';
+check(csp.includes("script-src 'self'") && csp.includes("object-src 'none'"), 'pages send a Content-Security-Policy', csp ? csp.slice(0, 80) : 'missing');
 const deepLink = await call('/app/pay');
 check(deepLink.status === 200 && deepLink.text.includes('id="root"'), 'deep links fall back to the web app (/app/pay)', `HTTP ${deepLink.status}`);
 
@@ -118,6 +121,7 @@ async function liveStreamOpens(token) {
 
 const d = await login(demo);
 check(d.token, `customer can sign in (${demo.email})`, d.error);
+if (d.token) check(d.cookieSafe && !d.leaked, 'refresh token is an HttpOnly, SameSite=Strict cookie and not in the body', 'cookie missing or unsafe');
 if (d.token) {
   const accounts = await call('/api/accounts', { token: d.token });
   check(accounts.status === 200 && Array.isArray(accounts.json) && accounts.json.length > 0, 'customer sees their accounts',
