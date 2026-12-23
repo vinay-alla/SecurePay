@@ -6,7 +6,14 @@ import { useT } from '../../context/Preferences.jsx';
 import { api, CATEGORIES, dateTime, money } from '../../services/api.js';
 
 const frequencyText = { ONCE: 'One-off', DAILY: 'Every day', WEEKLY: 'Every week', MONTHLY: 'Every month' };
-const today = () => new Date().toISOString().slice(0, 10);
+/** Today's date in India, where the bank's day starts (the UTC date is still yesterday until 5:30 AM). */
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/** A month without the chosen day uses its last day, so say so when that can happen. */
+const howOften = (s) => {
+  if (s.frequency !== 'MONTHLY' || !(s.dayOfMonth > 28)) return frequencyText[s.frequency];
+  return `Every month on day ${s.dayOfMonth} (or the last day of shorter months)`;
+};
 
 function NewSchedule({ accounts, beneficiaries, onClose, onCreated }) {
   const [form, setForm] = useState({
@@ -106,7 +113,7 @@ export default function Schedules() {
       <div className="min-w-0 flex-1">
         <p className="font-medium text-slate-900">{money(s.amount)} to {s.toName || s.toAccountNumber}</p>
         <p className="text-xs text-slate-500">
-          {frequencyText[s.frequency]} · from <span className="tabular">{s.fromAccountNumber}</span>
+          {howOften(s)} · from <span className="tabular">{s.fromAccountNumber}</span>
           {s.status === 'ACTIVE' && <> · next {dateTime(s.nextRunAt)}</>}
           {s.endDate && <> · until {s.endDate}</>}
         </p>
