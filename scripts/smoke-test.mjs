@@ -126,6 +126,9 @@ if (d.token) {
   const accounts = await call('/api/accounts', { token: d.token });
   check(accounts.status === 200 && Array.isArray(accounts.json) && accounts.json.length > 0, 'customer sees their accounts',
     `HTTP ${accounts.status}`);
+  const today = new Date().toISOString().slice(0, 10);
+  const statement = await call(`/api/accounts/${accounts.json?.[0]?.id}/statement?from=${today}&to=${today}&format=pdf`, { token: d.token });
+  check(statement.status === 200 && statement.text.startsWith('%PDF'), 'account statement downloads as a PDF', `HTTP ${statement.status}`);
   const problem = await liveStreamOpens(d.token);
   check(!problem, 'live updates stream opens (/api/live)', problem);
 }

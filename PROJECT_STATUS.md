@@ -118,6 +118,7 @@ Found in the audit and **fixed**:
 | No security headers | CSP and the rest, from both Spring and nginx |
 | Docker Compose exposed its ports to the whole network, the web app last of all. On Windows that also sent the web app through WSL's relay, which lost parallel connections, so pages hung | All bound to 127.0.0.1, checked by `scripts/compose.test.mjs` |
 | Card top-up credited 4 times when the checkout callback and webhook raced (found by a new test) | Lock, then re-read the row |
+| Statement downloads failed with a 500 on PostgreSQL, the live site included: the audit entry was written in a read-only transaction, which H2 allows | Fixed, tested on PostgreSQL; `AuditService` now refuses it on every database, and the smoke test downloads a statement |
 | CSV statements broke columns with grouped numbers ("1,250.50") | Plain numbers |
 | Signing in to a locked account answered HTTP 423, which confirmed the email exists | The same 401, text and response time as an unknown email |
 | The card "international" switch did nothing | Merchants have a country; a foreign payment is declined while the switch is off |
