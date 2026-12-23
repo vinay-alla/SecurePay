@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class AdminService {
@@ -57,9 +58,12 @@ public class AdminService {
     public PageDto<CustomerDto> customers(int page, int size) {
         Instant now = clock.instant();
         var result = users.findAll(PageDto.request(page, size, 100, Sort.by("id")));
+        // One query for everybody's accounts, not one per customer.
+        Map<Long, List<AccountDto>> byOwner = accounts.findByUserIdInOrderByIdAsc(result.map(User::getId).getContent()).stream()
+                .collect(Collectors.groupingBy(a -> a.getUser().getId(), Collectors.mapping(AccountDto::of, Collectors.toList())));
         return PageDto.of(result, u -> new CustomerDto(u.getId(), u.getFullName(), u.getEmail(), u.getStatus().name(),
                 u.isLocked(now), u.getCreatedAt(),
-                accounts.findByUserIdOrderByIdAsc(u.getId()).stream().map(AccountDto::of).toList()));
+                byOwner.getOrDefault(u.getId(), List.of())));
     }
 
     @Transactional(readOnly = true)

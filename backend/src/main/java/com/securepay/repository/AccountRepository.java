@@ -13,6 +13,8 @@ import java.util.Optional;
 
 public interface AccountRepository extends JpaRepository<Account, Long> {
 
+    List<Account> findByUserIdInOrderByIdAsc(java.util.Collection<Long> userIds);
+
     List<Account> findByUserIdOrderByIdAsc(Long userId);
 
     Optional<Account> findByAccountNumber(String accountNumber);
