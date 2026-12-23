@@ -47,6 +47,11 @@ class TotpAndMailUnitTest {
                 .containsEntry("spring.datasource.password", "p@ss");
         assertThat(DatabaseUrlConfigAccess.parse("postgresql://u:pw@host:6543/db?sslmode=require"))
                 .containsEntry("spring.datasource.url", "jdbc:postgresql://host:6543/db?sslmode=require");
+        // Neon's form. pgjdbc spells the option channelBinding and ignores names it does not know, so it must be renamed.
+        assertThat(DatabaseUrlConfigAccess.parse("postgresql://u:a+b@ep-x.aws.neon.tech/db?sslmode=require&channel_binding=require"))
+                .containsEntry("spring.datasource.url", "jdbc:postgresql://ep-x.aws.neon.tech:5432/db?sslmode=require&channelBinding=require")
+                .containsEntry("spring.datasource.password", "a+b"); // a plus sign is a plus sign, not a space
+        assertThat(org.postgresql.PGProperty.forName("channelBinding")).isNotNull();
         assertThat(DatabaseUrlConfigAccess.parse("mysql://u:p@h/db")).isEmpty();
     }
 }
