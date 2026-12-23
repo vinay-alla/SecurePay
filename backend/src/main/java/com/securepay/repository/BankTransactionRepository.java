@@ -126,7 +126,6 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     @Query("select t from BankTransaction t where t.createdAt >= :start and t.createdAt < :end order by t.createdAt asc, t.id asc")
     List<BankTransaction> findAllBetween(@Param("start") Instant start, @Param("end") Instant end);
 
-    List<BankTransaction> findByReversalOf(Long originalId);
 
     /** Money moved between two people's accounts, newest first (the "chat" thread on a contact). */
     @Query("""
