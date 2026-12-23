@@ -26,7 +26,8 @@ ML service (`ml-service/`, Python 3.12, virtualenv in `.venv`): `pip install -r 
 `python training/train.py` (the tests need a trained model), `python -m pytest -q`, `uvicorn api.main:app --port 8000`.
 
 Whole stack: `scripts/start.ps1` / `scripts/stop.ps1` on Windows, or `scripts/new-env.sh` (creates `.env`) and then
-`docker compose up --build`. `node scripts/smoke-test.mjs http://localhost:8080` checks a running server; wait for
+`docker compose up --build`. `node scripts/smoke-test.mjs http://localhost:8080` checks a running server that serves the
+built web app (the compose stack: `SMOKE_VIA_NGINX=1 node scripts/smoke-test.mjs http://localhost:5173`); wait for
 `/actuator/health/readiness` first, because seeding runs after the port opens.
 
 ## Architecture

@@ -14,7 +14,8 @@ WORKDIR /app
 # .mvn/maven.config makes Maven keep retrying (for about 3 minutes) when Maven Central is rate-limiting.
 COPY backend/.mvn/maven.config .mvn/
 COPY backend/pom.xml .
-RUN mvn -B -q dependency:go-offline
+# Not go-offline: it ignores the exclusions in pom.xml and fails on a snapshot in Yubico's open version ranges.
+RUN mvn -B -q dependency:resolve dependency:resolve-plugins
 COPY backend/src ./src
 RUN mvn -B -q package -DskipTests
 
