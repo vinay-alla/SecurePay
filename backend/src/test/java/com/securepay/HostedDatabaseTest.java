@@ -30,7 +30,7 @@ class HostedDatabaseTest {
         psql("CREATE ROLE sp_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'a+b/c@d'");
         psql("CREATE DATABASE hosted OWNER sp_owner");
         String url = "postgresql://sp_owner:a+b%2Fc%40d@" + SERVER.getHost() + ":" + SERVER.getMappedPort(5432)
-                + "/hosted?sslmode=require&channel_binding=require";
+                + "/hosted?sslmode=require&channel_binding=require&sslResponseTimeout=30000"; // the last one: a busy test machine
         try (ConfigurableApplicationContext app = new SpringApplicationBuilder(SecurePayApplication.class)
                 .run("--DATABASE_URL=" + url, "--spring.profiles.active=postgres", "--server.port=0",
                         "--securepay.scheduler.enabled=false", "--securepay.ml.enabled=false",

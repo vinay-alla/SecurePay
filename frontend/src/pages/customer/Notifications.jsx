@@ -35,11 +35,11 @@ export default function Notifications() {
                 <div className="flex-1">
                   <p className="text-sm text-slate-900">{a.message}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-slate-500">
-                    {a.channels?.split(',').filter((c) => c !== 'IN_APP').map((c) => (
-                      <span key={c} className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600" title={`Also sent by ${c.toLowerCase()} (simulated)`}>
-                        <Icon name={c === 'SMS' ? 'phone' : 'mail'} className="h-3 w-3" />{c}
+                    {a.channels?.includes('EMAIL') && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">
+                        <Icon name="mail" className="h-3 w-3" />Emailed
                       </span>
-                    ))}
+                    )}
                     {a.type.replaceAll('_', ' ').toLowerCase()} &middot; {dateTime(a.createdAt)}
                     {a.transactionId && <> &middot; <Link className="text-brand-700" to={`/app/transactions/${a.transactionId}`}>view transaction</Link></>}
                   </p>

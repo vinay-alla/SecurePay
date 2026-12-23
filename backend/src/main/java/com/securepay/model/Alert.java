@@ -35,9 +35,9 @@ public class Alert {
 
     private Long transactionId;
 
-    /** Simulated delivery channels, e.g. "IN_APP,EMAIL,SMS". Critical alerts go everywhere. */
+    /** Where the alert was really delivered: "IN_APP", or "IN_APP,EMAIL" once the email has been sent. */
     @Column(nullable = false)
-    private String channels;
+    private String channels = "IN_APP";
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -52,11 +52,6 @@ public class Alert {
         this.message = message;
         this.transactionId = transactionId;
         this.createdAt = createdAt;
-        this.channels = switch (severity) {
-            case CRITICAL -> "IN_APP,EMAIL,SMS";
-            case WARNING -> "IN_APP,EMAIL";
-            case INFO -> "IN_APP";
-        };
     }
 
     public String getChannels() { return channels; }
