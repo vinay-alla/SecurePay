@@ -2,16 +2,25 @@ package com.securepay;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.securepay.model.User;
+import com.securepay.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,6 +34,8 @@ class SecurityApiTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired UserRepository users;
+    @MockitoSpyBean PasswordEncoder encoder;
 
     @Test
     void protectedEndpointsNeedAToken() throws Exception {
@@ -67,9 +78,32 @@ class SecurityApiTest {
             mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(wrong))
                     .andExpect(status().isUnauthorized());
         }
+        // Locked: the right password is refused too, with exactly the answer an email without an account gets.
+        assertThat(users.findByEmailIgnoreCase(email).orElseThrow().getLockedUntil()).isNotNull();
         String right = "{\"email\":\"" + email + "\",\"password\":\"Test@12345\"}";
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(right))
-                .andExpect(status().isLocked());
+        String nobody = right.replace(email, "nobody-" + UUID.randomUUID() + "@test.local");
+        assertThat(refusal(right)).isEqualTo(refusal(nobody));
+    }
+
+    /** Everything a stranger can see in a refused sign-in, apart from the clock. */
+    private String refusal(String body) throws Exception {
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized()).andReturn().getResponse();
+        return res.getContentAsString().replaceAll("\"timestamp\":\"[^\"]*\"", "") + res.getHeaderNames();
+    }
+
+    /** A locked account must also cost the slow password check, or its fast answer would give it away. */
+    @Test
+    void aLockedAccountIsAsSlowAsAnUnknownOne() throws Exception {
+        String email = "slow-" + UUID.randomUUID() + "@test.local";
+        register(email);
+        User user = users.findByEmailIgnoreCase(email).orElseThrow();
+        user.setLockedUntil(java.time.Instant.parse("2100-01-01T00:00:00Z"));
+        users.save(user);
+        String body = "{\"email\":\"" + email + "\",\"password\":\"Test@12345\"}";
+        clearInvocations(encoder);
+        refusal(body);
+        verify(encoder, times(1)).matches(any(), any());
     }
 
     @Test

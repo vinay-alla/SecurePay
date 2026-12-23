@@ -186,8 +186,10 @@ abstract class MoneySafetyCases {
     void guessingPasswordsInParallelStillLocksAfterFive() throws Exception {
         Person a = person("Asha", null);
         List<Object> results = atOnce(12, i -> () -> auth.login(new LoginRequest(a.email(), "Wrong@" + i), CLIENT));
-        assertThat(withStatus(results, HttpStatus.UNAUTHORIZED)).isEqualTo(5);
-        assertThat(withStatus(results, HttpStatus.LOCKED)).isEqualTo(7);
+        assertThat(withStatus(results, HttpStatus.UNAUTHORIZED)).isEqualTo(12); // sign-in never says that it is locked
+        assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE action = 'LOGIN_FAILED' AND target = ?", "user:" + a.id()))
+                .isEqualTo(5); // but only five guesses were answered
+        assertThat(count("SELECT COUNT(*) FROM users WHERE id = ? AND locked_until IS NOT NULL", a.id())).isOne();
     }
 
     // ------------------------------------------------------------------ helpers
