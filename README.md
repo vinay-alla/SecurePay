@@ -8,8 +8,8 @@ A full-stack payment app where every payment passes through a hybrid fraud engin
 behavioural analysis and machine learning) before any money moves, and every decision is explained in plain words.
 
 [![CI](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay-alla/SecurePay/actions/workflows/ci.yml)
-![Backend coverage](https://img.shields.io/badge/backend%20coverage-83%25-brightgreen)
-![Tests](https://img.shields.io/badge/tests-152%20passing-brightgreen)
+![Backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvinay-alla%2FSecurePay%2Fbadges%2Fcoverage.json)
+![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvinay-alla%2FSecurePay%2Fbadges%2Ftests.json)
 ![Java 21](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6db33f)
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
