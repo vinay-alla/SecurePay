@@ -1,7 +1,7 @@
 # Project status
 
-Audit of the whole codebase, and what the `production-grade` work changed. Last updated 21 December 2026.
-Security details are in [SECURITY.md](SECURITY.md).
+What works, what does not, and what is left. Last updated 23 December 2026.
+Security details are in [SECURITY.md](SECURITY.md); steps only the owner can do are in [OWNER_TODO.md](OWNER_TODO.md).
 
 ## 1. Tech stack and running it locally
 
@@ -9,11 +9,12 @@ Security details are in [SECURITY.md](SECURITY.md).
 |---|---|
 | Frontend | React 18, Vite 6, Tailwind CSS 4, React Router, Recharts; installable PWA; English, Telugu, Hindi |
 | Backend | Spring Boot 3.5 (Java 21): Spring Security, Spring Data JPA (Hibernate 6), Bean Validation, Flyway, springdoc OpenAPI, Micrometer |
-| Database | PostgreSQL 18 in Docker and on Render; an H2 file database for one-command local development. Migrations `V1`–`V10` |
-| Auth | BCrypt passwords. 15-minute JWT access token kept in memory. Rotating refresh token in an HttpOnly cookie. TOTP 2FA. Payment PIN |
+| Database | PostgreSQL 18 in Docker and on Render; an H2 file database for one-command local development. Migrations `V1`–`V15` |
+| Auth | BCrypt passwords. 15-minute JWT access token kept in memory. Rotating refresh token in an HttpOnly cookie. Passkeys (WebAuthn). TOTP 2FA. Payment PIN |
 | Payments | Internal double-entry ledger in paise. Razorpay **test mode** for card top-ups |
 | Fraud | 15 rule and behaviour signals plus a LightGBM model (FastAPI service, SHAP reasons) |
 | Live updates | Server-Sent Events, sent after the database commit |
+| Several servers | Optional Redis (`REDIS_URL`) for rate limits and live updates; ShedLock in the database for timed jobs |
 | Hosting | Render free plan via `render.yaml`: one app service (Spring Boot serving the React build), one ML service, PostgreSQL |
 | CI | GitHub Actions: backend, frontend and ML tests, ESLint, Docker + PostgreSQL smoke test, CodeQL, Dependabot |
 
@@ -42,10 +43,10 @@ docker compose up --build
 | Concurrency safety | ✅ | Tested on H2 and PostgreSQL 18: parallel payments never overdraw or pay twice |
 | Add money by card (Razorpay) | ✅ test mode | Signature-checked checkout and webhooks, confirmed with Razorpay's API, credited exactly once. Needs test keys |
 | Virtual deposits and withdrawals | ⚠️ | Free virtual money, for the demo. Turn off with `VIRTUAL_DEPOSITS=false` |
-| Money requests, contacts, beneficiaries | ✅ | `/app/beneficiaries` has no menu link (reachable from People) |
-| Bills, recharges, merchant payments | ⚠️ | Real ledger movements, but to 12 seeded merchant accounts |
-| Virtual cards | ⚠️ | Simulated cards: freeze, limits, online/international toggles. The international toggle is shown but not enforced |
-| Scheduled payments | ✅ | Run through the normal pipeline. Known quirk: a monthly payment on the 31st drifts to the 30th or 28th after a shorter month |
+| Money requests, contacts, beneficiaries | ✅ | |
+| Bills, recharges, merchant payments | ⚠️ | Real ledger movements, but to 13 seeded merchant accounts, one of them foreign |
+| Virtual cards | ⚠️ | Simulated cards: freeze, limits, online and international switches, all enforced on the server |
+| Scheduled payments | ✅ | Run through the normal pipeline. Monthly payments keep their day; shorter months use the last day |
 | Budgets and savings goals | ⚠️ | Budgets track real spending; goals do not move money |
 | Statements | ✅ | PDF and CSV from the ledger: opening balance, running balance, totals, closing balance |
 | Transaction history | ✅ | Search plus filters for direction, type, status, dates and amount, done on the server |
@@ -56,19 +57,20 @@ docker compose up --build
 |---|---|---|
 | Password hashing, policy, lockout | ✅ | BCrypt 12. 5 tries, then 15 minutes. Race-safe |
 | Access and refresh tokens | ✅ | 15-minute JWT in memory. Rotating HttpOnly cookie with reuse detection |
+| Passkeys | ✅ | Next to password and 2FA. The device checks the person, so no code is asked. Adding one needs the password |
 | 2FA | ✅ | Authenticator app (TOTP) with recovery codes, or emailed codes |
 | Active sessions, login history, devices | ✅ | Security page |
-| Rate limits | ✅ | Per IP and per customer for payments. One instance only |
+| Rate limits | ✅ | Per IP and per customer for payments. Shared between servers when `REDIS_URL` is set |
 | Secure headers, CSP, CORS, CSRF | ✅ | See SECURITY.md |
 | Audit log with IP | ✅ | Append-only on PostgreSQL |
 | Field encryption | ✅ | Phone numbers and TOTP secrets (AES-256-GCM) |
-| Email and SMS delivery | ⚠️ | Email works with Resend or SMTP keys; otherwise codes appear on screen in demo mode. No SMS. The SMS/email alert channel switches are labels only |
+| Email delivery | ⚠️ | Codes and security alerts are emailed once Resend or SMTP keys are set (not set on the live site yet); otherwise codes appear on screen in demo mode. No SMS |
 
 ### Fraud and operations
 | Feature | Status | Notes |
 |---|---|---|
 | Rule engine (unusual amount, velocity, new device, takeover pattern, reported payees and more) | ✅ | 15 signals, tunable by admins |
-| ML model | ⚠️ | Works with SHAP reasons, but trained on synthetic data unless you add the PaySim CSV |
+| ML model | ⚠️ | Works with SHAP reasons, but trained on synthetic data unless you add the PaySim CSV (steps in OWNER_TODO.md) |
 | Review queue, approve or reject held payments | ✅ | |
 | Fraud cases, money-flow network graph, simulation lab, ML monitoring | ✅ | |
 | Admin search and audit log | ✅ | Transactions: text, status and risk combined. Audit log shows IPs |
@@ -77,25 +79,22 @@ docker compose up --build
 
 ### Missing (❌)
 - Real bank rails, KYC, payouts, refunds of card top-ups back to the card
-- SMS delivery, WebAuthn passkeys
-- Running several backend instances (rate limits and live streams are in memory)
+- SMS delivery
 
 ## 3. Hardcoded data, mocks, TODOs and dead code
 
-- **Seeded data:** demo users (Demo Customer, Ravi, Meera, Lucky Prize Desk, admin, Priya Analyst), 12 merchants, a
+- **Seeded data:** demo users (Demo Customer, Ravi, Meera, Lucky Prize Desk, admin, Priya Analyst), 13 merchants, a
   scam scenario and history. The public demo wipes and re-seeds them daily.
 - **Shared demo logins** are published on purpose for the demo. Outside demo mode the app refuses the default admin password.
 - **Illustrative UI text:** the landing page's terminal feed, "< 1 s" and "24 × 7" claims, and the static
   "Fraud Shield on" badges.
-- **README badges** for tests and coverage were typed in, not generated.
+- **README badges** for tests and coverage come from CI. They appear after the first run on `main`.
 - **TODO/FIXME comments:** none.
-- **Dead code:** `BankTransactionRepository.findByReversalOf` is unused. Removed in this work: `TransactionService.statementCsv`,
-  `BankTransactionRepository.findForAccountBetween`, `PinService.requireIfSet`.
-- **Not enforced:** the virtual card "international" toggle.
+- **Dead code:** none known.
 
 ## 4. Bugs and security issues found, and what happened to them
 
-Found in the audit and **fixed** on this branch:
+Found in the audit and **fixed**:
 
 | Problem | Fix |
 |---|---|
@@ -117,28 +116,25 @@ Found in the audit and **fixed** on this branch:
 | Docker Compose exposed backend, Prometheus and Grafana on all interfaces | Bound to 127.0.0.1 |
 | Card top-up credited 4 times when the checkout callback and webhook raced (found by a new test) | Lock, then re-read the row |
 | CSV statements broke columns with grouped numbers ("1,250.50") | Plain numbers |
+| Signing in to a locked account answered HTTP 423, which confirmed the email exists | The same 401, text and response time as an unknown email |
+| The card "international" switch did nothing | Merchants have a country; a foreign payment is declined while the switch is off |
+| A monthly payment on the 31st drifted to the 28th for good | The original day is stored |
+| Alerts claimed to have been sent by email and SMS | Warnings are really emailed when mail is configured, and marked only after delivery; SMS removed |
+| Sending one email could wait about 5 seconds for a lookup of the server's own name (found by a new test) | The sender's domain is used instead |
+| Two servers starting on an empty database crashed on duplicate demo data (found by a new test) | They take turns |
+| The admin customer list ran one query per customer | One query for all accounts |
+| `DATABASE_URL` from some hosts failed (`channel_binding`, `+` in passwords, `Asia/Calcutta`) | Translated in `DatabaseUrlConfig` |
 
-**Still open** (low risk, documented in SECURITY.md): a locked account's HTTP 423 confirms the email exists;
-demo mode shows one-time codes; email stored in plain text; in-memory rate limits; OpenAPI docs public on the demo;
-the balance list does not ask for the PIN; ML Python packages not pinned exactly.
+**Still open** (low risk, documented in SECURITY.md): registration shows whether an email is taken; demo mode shows
+one-time codes; email stored in plain text; OpenAPI docs public on the demo; the balance list does not ask for the PIN.
 
 **Fresh clone:** builds and passes all suites with Java 21 and Node 22. Things that trip people up: ports 8080, 5173,
-5432 and 8000 must be free; `scripts/start.ps1` says Node 20 while the README says 22 (22 is right); ML training
-rewrites the tracked `ml-service/models/metrics.json`.
+3000, 9090 and 8000 must be free.
 
 ## 5. Roadmap
 
-Done on this branch (priority 1, correctness and security): paise ledger with database invariants, race-proof
-lockouts and idempotency, rotating sessions, field encryption, audit IPs, security headers, Razorpay test top-ups,
-statements, filters and the sessions page.
-
-Next, in order:
-1. **Operations:** set Razorpay test keys and `DATA_ENCRYPTION_KEY` on Render. Move off the free database before it
-   expires (about 17 January 2027). Send logs and alerts to an external service.
-2. **Scale-out:** Redis for rate limits and live-update fan-out; a distributed lock (ShedLock) for scheduled jobs.
-3. **Auth:** WebAuthn passkeys; SMS codes; a generic message for locked accounts.
-4. **Fraud:** retrain on analyst outcomes; train on PaySim by default; pin ML dependencies.
-5. **Product polish:** enforce the card international toggle; link Beneficiaries in the menu; generate README
-   badges from CI; remove `findByReversalOf`.
-6. **Performance:** split the hot system cash account; remove the one-query-per-customer pattern in the admin
-   customer list.
+1. **Operations:** the steps in [OWNER_TODO.md](OWNER_TODO.md), first of all moving off the free database before about
+   17 January 2027. Send logs and alerts to an external service.
+2. **Fraud:** train on PaySim; retrain on analyst outcomes.
+3. **Performance:** split the hot system cash account.
+4. **Auth:** SMS codes.

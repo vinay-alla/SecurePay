@@ -74,6 +74,11 @@ Later migrations:
 | `vendor/postgresql/V8__ledger_guards.sql` | Ledger append-only; at commit each balance must equal its newest ledger entry; `TRUNCATE` blocked |
 | `V9__sessions_audit_ip_encryption.sql` | `user_sessions` (hashed rotating refresh tokens), `audit_logs.ip_address`, encrypted `users.phone` with a unique `phone_hash` |
 | `V10__razorpay_topups.sql` | `topups` (unique Razorpay order and payment ids, status) and `webhook_events` (unique per provider event) |
+| `V11__merchant_country.sql` | `accounts.merchant_country`: payments to a merchant outside India are international |
+| `V12__schedule_day_of_month.sql` | `scheduled_payments.day_of_month`: the day a monthly payment was set up for |
+| `V13__alert_channels_are_real.sql` | Clears email and SMS labels from alerts that were never sent that way |
+| `V14__shedlock.sql` | `shedlock`: which server runs a timed job, and when a round last finished |
+| `V15__passkeys.sql` | `passkeys` (public keys only) and `passkey_ceremonies` (one-time challenges, 5 minutes) |
 
 ## Money
 

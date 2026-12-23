@@ -41,8 +41,8 @@ behavioural analysis and machine learning) before any money moves, and every dec
   (up from 69/s). Java Flight Recorder showed 72% of CPU in the PIN hash; the fix and the next bottleneck are in
   [performance.md](documentation/performance.md). Prometheus + Grafana dashboard included.
 - **A real product, not a demo form.** Pay by QR, Pay ID, phone number or account number; money requests,
-  contacts, bills, virtual cards, scheduled payments, budgets; payment PIN with lockout; emailed one-time codes and
-  authenticator-app (TOTP) sign-in with recovery codes;
+  contacts, bills, virtual cards, scheduled payments, budgets; payment PIN with lockout; passkey sign-in, emailed
+  one-time codes and authenticator-app (TOTP) sign-in with recovery codes;
   installable PWA; English, Telugu and Hindi; light and dark themes.
 - **Live, without refreshing.** Payments, money requests, alerts, support replies and fraud cases appear on every open
   screen as they happen, over Server-Sent Events. Updates are sent only after the database commit, carry no balances,
@@ -52,7 +52,7 @@ behavioural analysis and machine learning) before any money moves, and every dec
   append-only audit log.
 - **Engineered like production.** 110+ REST endpoints with OpenAPI docs, Flyway migrations, 15-minute JWTs with
   rotating HttpOnly refresh cookies and stolen-token detection, Razorpay test-mode card top-ups with signed webhooks,
-  PDF/CSV statements, field encryption, per-IP rate limits, 150+ automated tests across three languages, GitHub Actions CI, CodeQL,
+  PDF/CSV statements, field encryption, per-IP rate limits, optional Redis for several servers, automated tests in three languages, GitHub Actions CI, CodeQL,
   Dependabot, Docker Compose with PostgreSQL, Prometheus and Grafana, and a one-click Render Blueprint with a
   public demo mode that resets itself daily.
 
@@ -153,7 +153,7 @@ can never be overridden by a low score.
 | Concurrency safety | 20 simultaneous payments from one account: never negative, every rupee accounted for | contention test |
 | Ledger integrity | debits = credits after every run | reconciliation endpoint |
 | ML model (LightGBM, tuned threshold) | recall **78%** at **0.88%** false positives, PR-AUC **0.79** (Random Forest at 0.5: recall 68%) | 40,000-row held-out test set |
-| Backend test coverage | **83% of lines** (JaCoCo) | `mvnw verify` in CI |
+| Backend test coverage | the badge at the top, from the latest run on `main` | JaCoCo line coverage in CI |
 
 Four models are trained (Logistic Regression, Random Forest, Isolation Forest, LightGBM with class weighting).
 Each one's decision threshold is tuned on a validation split for the **highest recall at ≤1% false positives**,
@@ -208,8 +208,8 @@ rate, connection pool).
 2. After the first deploy, paste the ML service's URL into the app's `ML_URL` variable.
 3. Optional: set Razorpay **test** keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`; webhook
    URL `https://your-app.onrender.com/api/webhooks/razorpay`) to turn on card top-ups.
-   Optional: set `RESEND_API_KEY` and `MAIL_FROM` (or `SMTP_*`) to email one-time codes. Without them codes are
-   shown on screen, and addresses on test domains (`.local`, `.test`) always see them on screen.
+   Optional: set `RESEND_API_KEY` and `MAIL_FROM` to email one-time codes and security alerts (`SMTP_*` works too, but
+   not on Render's free plan, which blocks mail ports). Without them codes are shown on screen, and addresses on test domains (`.local`, `.test`) always see them on screen.
 4. Check the live site end to end (health, web app, sign-in, ML reachable, a fraud scenario declined):
 
    ```powershell
@@ -235,11 +235,14 @@ Sign in as the demo customer:
 
 ## Tests and CI
 
-| Suite | Tests | What it covers |
-|---|---|---|
-| Backend (JUnit 5, Spring Boot Test, MockMvc) | 100 | concurrent-transfer safety on H2 and PostgreSQL, sessions and token rotation, Razorpay signatures and exactly-once credit, statements, payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 18 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
-| Frontend (Vitest, Testing Library) | 40 | API client (refresh, retry, idempotency keys), history filters, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
-| ML service (pytest) | 12 | API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
+The number of tests and the coverage in the badges above are written by CI from its own reports
+([`scripts/badges.mjs`](scripts/badges.mjs)).
+
+| Suite | What it covers |
+|---|---|
+| Backend (JUnit 5, Spring Boot Test, MockMvc) | passkeys (with a software authenticator), two servers sharing Redis and PostgreSQL, concurrent-transfer safety on H2 and PostgreSQL, sessions and token rotation, Razorpay signatures and exactly-once credit, statements, payment pipeline, live updates over real HTTP (who is told what, nothing on rollback, streams end on sign-out), every risk rule (including the night-time rule), PostgreSQL 18 via Testcontainers (migrations, row locks under concurrent payments, demo reset), PIN lockout and cache, concurrency, idempotency, reversals, simulations, TOTP (RFC 6238 vectors, replay, recovery codes), demo reset, rate limits, HTTP end to end |
+| Frontend (Vitest, Testing Library) | API client (refresh, retry, idempotency keys), history filters, live stream (reconnect, fallback, burst handling), crash handling, QR parsing, risk panel with SHAP reasons, PIN pad, demo banner |
+| ML service (pytest) | exact package versions, API contract, SHAP reasons, PaySim mapping, threshold tuning, end-to-end training |
 
 ```powershell
 cd backend; .\mvnw.cmd verify       # tests + coverage report in target/site/jacoco
@@ -256,12 +259,14 @@ scans Java, JavaScript and Python weekly.
 ## Security design
 
 Full list of measures, how each is tested, and an OWASP Top 10 self-audit: **[SECURITY.md](SECURITY.md)**.
-Feature status, known gaps and roadmap: **[PROJECT_STATUS.md](PROJECT_STATUS.md)**.
+Feature status, known gaps and roadmap: **[PROJECT_STATUS.md](PROJECT_STATUS.md)**. Steps only the owner can do (keys,
+accounts): [OWNER_TODO.md](OWNER_TODO.md).
 
 - Passwords: BCrypt cost 12, lockout after 5 tries (race-safe), timing-safe sign-in. Payment PIN on every payment.
 - 15-minute access token in memory; rotating refresh token in an HttpOnly, SameSite=Strict cookie; reuse ends the
   session and alerts the owner. Customers can see and end their active sessions.
-- 2FA by authenticator app (TOTP, encrypted secret, recovery codes) or emailed code.
+- Passkeys (WebAuthn, person checked by the device), or 2FA by authenticator app (TOTP, encrypted secret, recovery
+  codes) or emailed code. Security alerts by email when mail is configured.
 - Rate limits per IP and per customer for payments; CSP and secure headers; CORS locked to configured origins.
 - Phone numbers and TOTP secrets encrypted with AES-256-GCM; append-only audit log with IP addresses.
 - Razorpay in **test mode only**: live keys are refused at startup; checkout and webhook signatures are verified.
@@ -275,7 +280,7 @@ ml-service/     training/ (PaySim mapping, synthetic data, model comparison) and
 observability/  Prometheus config and the provisioned Grafana dashboard
 scripts/        start/stop scripts, the load-test benchmark and the deploy smoke test
 documentation/  problem statement, architecture, database design, API reference, performance
-docs/           screenshots and the demo GIF
+docs/           screenshots, the demo GIF and the database move guide
 Dockerfile      all-in-one image for hosting (React build served by Spring Boot); render.yaml deploys it
 ```
 
@@ -285,9 +290,9 @@ API explorer at http://localhost:8080/swagger-ui.html when running.
 
 ## Roadmap
 
-- Retrain on analyst case outcomes (feedback loop); SMS delivery for codes; WebAuthn passkeys
+- Retrain on analyst case outcomes (feedback loop); SMS delivery for codes
 - Hot merchant accounts: append-only credits with asynchronous balance aggregation (the next bottleneck)
-- Redis for distributed rate limiting across several app instances; Kafka for alert fan-out
+- Log shipping and alerting to an external service
 
 ## License
 

@@ -16,7 +16,8 @@ Backend (`backend/`, Java 21, Maven wrapper; use `mvnw.cmd` in PowerShell):
 ./mvnw spring-boot:run                                  # http://localhost:8080, H2 file database in backend/data
 ```
 
-The `Postgres*Test` classes start a real PostgreSQL 18 with Testcontainers and are skipped when Docker is not running.
+The `Postgres*`, `Hosted*` and `Redis*` test classes start real PostgreSQL 18 and Redis servers with Testcontainers and
+are skipped when Docker is not running.
 
 Frontend (`frontend/`, Node 22): `npm ci`, `npm run dev` (port 5173, proxies `/api` to 8080), `npm run lint`,
 `npm test`, `npm run build`. One file: `npx vitest run src/services/api.test.js`.
@@ -52,12 +53,19 @@ are never edited. After a `PESSIMISTIC_WRITE` query, call `em.refresh`: an entit
 endpoints need the `X-SecurePay-Client` header and an allowed origin. `frontend/src/services/api.js` refreshes once on a
 401 and handles idempotency keys.
 
-**Live updates.** Services publish events; `LiveChangeListener` sends them after commit through `LiveUpdates` (Server-Sent
-Events). Messages name a topic and carry no balances; pages re-fetch via `useLive([...topics], reload)`.
+**Passkeys.** `PasskeyService` (Yubico library) stores one-time challenges in the database and is tied to `APP_URL`; a
+passkey sign-in skips the 2FA step because the device verifies the person.
 
-**Public demo.** `main` auto-deploys to Render. With `SECUREPAY_PUBLIC_DEMO=true`, `DemoResetService` truncates every table
-except its keep-list daily and re-seeds with `DataSeeder`; a new table that must survive has to join that list, and
-`DemoAccounts.guard` stops visitors changing the shared logins.
+**Several servers.** `REDIS_URL` is optional: `SharedRedis` backs `RateLimiter` and `LiveUpdates`, and both must keep
+working in memory when it is unset or down. Timed jobs carry `@SchedulerLock`; their lock rows live in `shedlock`.
+
+**Live updates.** `LiveChangeListener` sends them after commit through `LiveUpdates` (Server-Sent Events). Messages
+name a topic and carry no balances; pages re-fetch via `useLive([...topics], reload)`.
+
+**Public demo.** `main` auto-deploys to Render; steps that need the owner's accounts are in `OWNER_TODO.md`. With
+`SECUREPAY_PUBLIC_DEMO=true`, `DemoResetService` truncates every table except its keep-list daily and re-seeds with
+`DataSeeder`; a new table that must survive has to join that list, and `DemoAccounts.guard` stops visitors changing the
+shared logins.
 
 **Serving.** The root `Dockerfile` puts the React build inside Spring Boot (one origin, used by Render);
 `docker-compose.yml` serves it from nginx instead. A new browser capability or external origin usually needs a change in
