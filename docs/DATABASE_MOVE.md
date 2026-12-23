@@ -117,4 +117,6 @@ After 17 January there is no old database to return to. The way back is then a n
   with TLS and a non-superuser owner. Row counts of every table, schema version, triggers and the total of all balances were
   identical in both directions, and the smoke test passed on the old database, the new one, and the old one again after
   rolling back with new payments included. Each copy took about 2 seconds.
+- **Again on 24 December 2026, as a script**: old to new, then back with the new payments. A checksum of every row in all 32
+  tables matched after each copy, and the smoke test passed on the old, the new and the restored old database.
 - **Not tested**: a real Neon account (creating one is yours to do) and the clicks in Render's dashboard.

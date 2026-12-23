@@ -1,6 +1,6 @@
 # Project status
 
-What works, what does not, and what is left. Last updated 23 December 2026.
+What works, what does not, and what is left. Last updated 24 December 2026.
 Security details are in [SECURITY.md](SECURITY.md); steps only the owner can do are in [OWNER_TODO.md](OWNER_TODO.md).
 
 ## 1. Tech stack and running it locally
@@ -116,7 +116,7 @@ Found in the audit and **fixed**:
 | Phone numbers in plain text | Encrypted, looked up by HMAC |
 | 60-minute token in `localStorage` (readable by any script on the page) | 15-minute token in memory and a rotating HttpOnly cookie |
 | No security headers | CSP and the rest, from both Spring and nginx |
-| Docker Compose exposed backend, Prometheus and Grafana on all interfaces | Bound to 127.0.0.1 |
+| Docker Compose exposed its ports to the whole network, the web app last of all. On Windows that also sent the web app through WSL's relay, which lost parallel connections, so pages hung | All bound to 127.0.0.1, checked by `scripts/compose.test.mjs` |
 | Card top-up credited 4 times when the checkout callback and webhook raced (found by a new test) | Lock, then re-read the row |
 | CSV statements broke columns with grouped numbers ("1,250.50") | Plain numbers |
 | Signing in to a locked account answered HTTP 423, which confirmed the email exists | The same 401, text and response time as an unknown email |
@@ -140,4 +140,9 @@ one-time codes; email stored in plain text; OpenAPI docs public on the demo; the
    17 January 2027. Send logs and alerts to an external service.
 2. **Fraud:** train on PaySim; retrain on analyst outcomes.
 3. **Performance:** split the hot system cash account.
-4. **Auth:** SMS codes.
+
+### Future scope
+
+- **SMS** codes and alerts: not started. Needs a paid provider and, in India, sender registration.
+- **Redis** and **passkeys** were meant to wait too, but were already built and tested when that was decided. Redis stays
+  off unless `REDIS_URL` is set. A next step would be Redis on the live site, which only matters with a second server.
