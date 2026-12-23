@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthenticatorCard from '../../components/Authenticator.jsx';
+import PasskeysCard from '../../components/Passkeys.jsx';
 import { PinSetupDialog } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Toggle } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -173,6 +174,7 @@ export default function Security() {
               </div>
             </div>
           </Card>
+          <PasskeysCard />
           <AuthenticatorCard />
           <Card title="Change password">
             <form onSubmit={changePassword} className="space-y-4">

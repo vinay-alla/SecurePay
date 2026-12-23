@@ -8,6 +8,7 @@ import { Button, ErrorBanner, Field, Input, Notice } from '../components/ui.jsx'
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFeedback } from '../context/Feedback.jsx';
 import { api } from '../services/api.js';
+import { passkeysSupported, signInWithPasskey } from '../services/passkeys.js';
 
 function Shell({ title, subtitle, children, footer }) {
   return (
@@ -53,7 +54,7 @@ function CodeInput({ value, onChange, autoFocus = true, allowRecovery = false })
 }
 
 export function Login() {
-  const { user, isAdmin, login, verifyLogin } = useAuth();
+  const { user, isAdmin, login, verifyLogin, finish } = useAuth();
   const publicConfig = usePublicConfig();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -79,6 +80,16 @@ export function Login() {
       setError(err);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const withPasskey = async () => {
+    setError(null);
+    try {
+      const res = await signInWithPasskey();
+      if (res) go(finish(res));
+    } catch (err) {
+      setError(err);
     }
   };
 
@@ -132,6 +143,7 @@ export function Login() {
         </Field>
         <Button type="submit" className="w-full" busy={busy}>Sign in</Button>
       </form>
+      {passkeysSupported() && <Button variant="secondary" icon="key" className="mt-3 w-full" onClick={withPasskey}>Sign in with a passkey</Button>}
       {!publicConfig?.publicDemo && <p className="mt-4 text-xs text-slate-500">
         Demo logins are seeded from <code>backend/src/main/resources/application.yml</code> (see <code>.env.example</code>).
       </p>}

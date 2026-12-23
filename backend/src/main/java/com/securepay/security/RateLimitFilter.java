@@ -28,6 +28,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Unauthenticated endpoints that attackers could hammer; all are rate limited per IP. */
     public static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
             "/api/auth/register", "/api/auth/login", "/api/auth/login/verify",
+            "/api/auth/login/passkey/options", "/api/auth/login/passkey",
             "/api/auth/forgot-password", "/api/auth/reset-password");
 
     private static final long MINUTE = 60_000;

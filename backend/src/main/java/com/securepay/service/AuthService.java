@@ -127,8 +127,9 @@ public class AuthService {
 
     /**
      * Failed attempts are committed even though we throw (noRollbackFor), so lockout counting works. Unknown emails
-     * take as long as known ones, a locked account answers like an unknown one (its owner gets an alert), and "disabled" is only said after the right password, so neither response nor
-     * timing tells a stranger which emails have an account.
+     * take as long as known ones, a locked account answers like an unknown one (its owner gets an alert), and
+     * "disabled" is only said after the right password, so neither response nor timing tells a stranger which emails
+     * have an account.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse login(LoginRequest req, ClientInfo client) {
@@ -178,6 +179,15 @@ public class AuthService {
                         CodeService.hash(req.challenge(), req.code().trim()).getBytes(StandardCharsets.UTF_8)));
         if (user.getStatus() != User.Status.ACTIVE || user.isLocked(clock.instant())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Sign-in is not allowed for this user right now");
+        }
+        return completeLogin(user, client, clock.instant());
+    }
+
+    /** The passkey was checked by {@link PasskeyService}. It already proves possession and the person, so no code is asked. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse passkeyLogin(User user, ClientInfo client) {
+        if (user.getStatus() != User.Status.ACTIVE) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "This user has been disabled. Contact support.");
         }
         return completeLogin(user, client, clock.instant());
     }
