@@ -53,6 +53,12 @@ securepay:
   cors-origins: ${CORS_ORIGINS:http://localhost:5173}
   # When set, /actuator/prometheus needs "Authorization: Bearer <token>". Leave empty for local Docker/Prometheus.
   metrics-token: ${METRICS_TOKEN:}
+  # The address people open the site at. Passkeys are tied to it, so changing it makes existing passkeys unusable.
+  # Render sets RENDER_EXTERNAL_URL by itself; set APP_URL when you use your own domain.
+  app-url: ${APP_URL:${RENDER_EXTERNAL_URL:http://localhost:5173}}
+  # Optional, for more than one server: rate limits and live updates are shared through this Redis
+  # (redis://... or rediss://... for TLS). Empty = each server keeps them in its own memory.
+  redis-url: ${REDIS_URL:}
   jwt:
     # DEV ONLY. Outside the dev profile the server refuses to start with this published value.
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdefghijkl}

@@ -2,6 +2,7 @@ package com.securepay.service;
 
 import com.securepay.config.SecurePayProperties;
 import com.securepay.model.User;
+import com.securepay.security.RateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -11,12 +12,10 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,12 +34,8 @@ public class MailService {
     private static final Logger log = LoggerFactory.getLogger(MailService.class);
     private static final List<String> RESERVED_TLDS = List.of(".local", ".test", ".example", ".invalid", ".localhost");
 
-    private record Window(long hour, int count) {
-    }
-
     private final SecurePayProperties.Mail mail;
     private final boolean demoMode;
-    private final Clock clock;
     private final RestClient resend;
     private final JavaMailSenderImpl smtp;
     private final ExecutorService sender = Executors.newSingleThreadExecutor(r -> {
@@ -48,12 +43,12 @@ public class MailService {
         t.setDaemon(true);
         return t;
     });
-    private final Map<String, Window> perRecipient = new ConcurrentHashMap<>();
+    private final RateLimiter limiter;
 
-    public MailService(SecurePayProperties props, Clock clock) {
+    public MailService(SecurePayProperties props, RateLimiter limiter) {
+        this.limiter = limiter;
         this.mail = props.mail();
         this.demoMode = props.demoMode();
-        this.clock = clock;
         if (!blank(mail.resendApiKey())) {
             SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
             factory.setConnectTimeout(5000);
@@ -137,7 +132,7 @@ public class MailService {
     }
 
     private void send(String allowance, String to, String subject, String text, Runnable onSent) {
-        if (!allow(allowance)) {
+        if (!limiter.allow("mail:" + allowance.toLowerCase(Locale.ROOT), mail.perRecipientPerHour(), 3_600_000)) {
             log.warn("Mail to {} skipped: per-recipient hourly limit reached", mask(to));
             return;
         }
@@ -161,19 +156,6 @@ public class MailService {
                 log.error("Could not send mail to {} via {}: {}", mask(to), provider(), e.getMessage());
             }
         });
-    }
-
-    private boolean allow(String allowance) {
-        long hour = clock.millis() / 3_600_000;
-        Window w = perRecipient.compute(allowance.toLowerCase(Locale.ROOT), (k, old) ->
-                old == null || old.hour() != hour ? new Window(hour, 1) : new Window(hour, old.count() + 1));
-        if (perRecipient.size() > 10_000) perRecipient.entrySet().removeIf(e -> e.getValue().hour() != hour);
-        return w.count() <= mail.perRecipientPerHour();
-    }
-
-    /** Clears the per-recipient counters (demo reset). */
-    public void reset() {
-        perRecipient.clear();
     }
 
     private static String mask(String email) {

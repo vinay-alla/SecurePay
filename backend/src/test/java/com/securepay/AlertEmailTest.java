@@ -57,6 +57,7 @@ class AlertEmailTest {
     @Autowired AuthService auth;
     @Autowired UserRepository users;
     @Autowired MailService mail;
+    @Autowired com.securepay.security.RateLimiter limits;
     @Autowired TransactionTemplate tx;
 
     User user;
@@ -129,7 +130,7 @@ class AlertEmailTest {
         Long id = auth.register(new RegisterRequest("Asha", email, "Test@12345"), new ClientInfo("127.0.0.1", "JUnit", "d")).user().id();
         await().atMost(Duration.ofSeconds(10)).until(() -> !SMTP.to(email).isEmpty()); // the "verify your email" code
         SMTP.messages.removeIf(m -> m.contains(email));
-        mail.reset();
+        limits.reset();
         return tx.execute(status -> {
             User u = users.findById(id).orElseThrow();
             u.setEmailVerified(verified);

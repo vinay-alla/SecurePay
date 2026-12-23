@@ -51,6 +51,7 @@ public class DataSeeder implements ApplicationRunner {
     private final com.securepay.repository.PaymentRequestRepository paymentRequests;
     private final com.securepay.service.FraudCaseService fraudCases;
     private final com.securepay.security.FieldCipher cipher;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
@@ -59,7 +60,8 @@ public class DataSeeder implements ApplicationRunner {
                       com.securepay.repository.PayeeReportRepository payeeReports,
                       com.securepay.repository.PaymentRequestRepository paymentRequests,
                       com.securepay.service.FraudCaseService fraudCases,
-                      com.securepay.security.FieldCipher cipher) {
+                      com.securepay.security.FieldCipher cipher,
+                      org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.cipher = cipher;
         this.fraudCases = fraudCases;
         this.payService = payService;
@@ -74,11 +76,20 @@ public class DataSeeder implements ApplicationRunner {
         this.encoder = encoder;
         this.props = props;
         this.clock = clock;
+        this.jdbc = jdbc;
+    }
+
+    /** Two servers starting together on an empty database: the second waits here, then finds everything in place. */
+    private void oneServerAtATime() {
+        boolean postgres = Boolean.TRUE.equals(jdbc.execute((java.sql.Connection c) ->
+                "PostgreSQL".equals(c.getMetaData().getDatabaseProductName())));
+        if (postgres) jdbc.query("SELECT pg_advisory_xact_lock(7239001)", rs -> { }); // released when this transaction ends
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        oneServerAtATime();
         Instant now = clock.instant();
         Account cash = accounts.findFirstBySystemAccountTrue().orElseGet(() ->
                 accounts.save(new Account(SYSTEM_ACCOUNT_NUMBER, null, Account.Type.SYSTEM, true, now)));

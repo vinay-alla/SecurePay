@@ -21,7 +21,7 @@ import java.time.*;
 import java.util.List;
 
 /**
- * Scheduled and recurring transfers. A background job (SchedulingConfig) calls runDue() every 30 seconds.
+ * Scheduled and recurring transfers. A background job (BackgroundJobs) calls runDue() every 30 seconds.
  * Each run is a normal transfer through the full risk pipeline, with an idempotency key derived from the
  * schedule and run number, so a crash and retry can never pay twice.
  */

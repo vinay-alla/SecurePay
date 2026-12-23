@@ -17,6 +17,12 @@ services:
       interval: 5s
       retries: 10
 
+  # Optional (see REDIS_URL in .env.example): docker compose --profile redis up
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
   ml-service:
     build: ./ml-service
     healthcheck:

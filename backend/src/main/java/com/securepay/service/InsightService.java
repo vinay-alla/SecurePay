@@ -1,6 +1,6 @@
 package com.securepay.service;
 
-import com.securepay.config.SchedulingConfig;
+import com.securepay.config.BackgroundJobs;
 import com.securepay.dto.CaseDtos.CaseStats;
 import com.securepay.exception.ApiException;
 import com.securepay.fraud.MlClient;
@@ -51,10 +51,12 @@ public class InsightService {
     private final MlClient ml;
     private final FraudCaseService cases;
     private final SupportService support;
+    private final BackgroundJobs jobs;
     private final Clock clock;
 
     public InsightService(AccountRepository accounts, BankTransactionRepository txns, UserRepository users, MlClient ml,
-                          FraudCaseService cases, SupportService support, Clock clock) {
+                          FraudCaseService cases, SupportService support, BackgroundJobs jobs, Clock clock) {
+        this.jobs = jobs;
         this.accounts = accounts;
         this.txns = txns;
         this.users = users;
@@ -150,7 +152,9 @@ public class InsightService {
         long customers = 0;
         long transactions = 0;
         long held = 0;
+        Instant lastRun = null;
         try {
+            lastRun = jobs.lastRun();
             customers = users.countByRole(User.Role.CUSTOMER);
             transactions = txns.count();
             held = txns.countByStatus(BankTransaction.Status.HELD);
@@ -160,7 +164,7 @@ public class InsightService {
         }
         String mlStatus = ml.health();
         String overall = !"UP".equals(db) ? "DOWN" : ("DOWN".equals(mlStatus) || "NO_MODEL".equals(mlStatus)) ? "DEGRADED" : "UP";
-        return new Health(overall, db, mlStatus, SchedulingConfig.LAST_RUN.get(), customers, transactions,
+        return new Health(overall, db, mlStatus, lastRun, customers, transactions,
                 cases.stats().open(), support.openCount(), held, clock.instant());
     }
 
