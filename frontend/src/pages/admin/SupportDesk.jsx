@@ -18,7 +18,7 @@ export default function SupportDesk() {
   useEffect(() => { load(); }, [load]);
   // Also refresh the open conversation, unless the agent has switched to another ticket meanwhile.
   useLive(['tickets'], () => Promise.all([load(true), selected
-    && api(`/admin/tickets/${selected.ticket.id}`).then((d) => setSelected((s) => (s?.ticket.id === d.ticket.id ? d : s)))]));
+    && api(`/admin/tickets/${selected.ticket.id}`).then((d) => setSelected((s) => (s?.ticket.id === d.ticket.id ? d : s))).catch(() => {})]));
 
   const open = async (id) => {
     setSelected(await api(`/admin/tickets/${id}`));
