@@ -197,6 +197,9 @@ Demo logins and the demo payment PIN are local test values in [`.env.example`](.
 docker compose up --build
 ```
 
+Give Docker at least 4 GB of memory. With 2 GB (check `memory=` in `%USERPROFILE%\.wslconfig`) the full stack stalls; there,
+build one image at a time and leave out `prometheus` and `grafana`.
+
 Prometheus runs on http://localhost:9090 and Grafana on http://localhost:3000 with the provisioned
 **SecurePay: payments and fraud** dashboard (payment latency, risk-score distribution, block rate, ML fallback
 rate, connection pool).

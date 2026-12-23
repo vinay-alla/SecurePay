@@ -13,7 +13,7 @@ Security details are in [SECURITY.md](SECURITY.md); steps only the owner can do 
 | Auth | BCrypt passwords. 15-minute JWT access token kept in memory. Rotating refresh token in an HttpOnly cookie. Passkeys (WebAuthn). TOTP 2FA. Payment PIN |
 | Payments | Internal double-entry ledger in paise. Razorpay **test mode** for card top-ups |
 | Fraud | 15 rule and behaviour signals plus a LightGBM model (FastAPI service, SHAP reasons) |
-| Live updates | Server-Sent Events, sent after the database commit |
+| Live updates | Server-Sent Events, sent after the database commit. Each open tab holds one connection, so over plain HTTP/1.1 (local use) a browser runs out at six tabs; hosts that serve HTTP/2 do not have this limit |
 | Several servers | Optional Redis (`REDIS_URL`) for rate limits and live updates; ShedLock in the database for timed jobs |
 | Hosting | Render free plan via `render.yaml`: one app service (Spring Boot serving the React build), one ML service, PostgreSQL |
 | CI | GitHub Actions: backend, frontend and ML tests, ESLint, Docker + PostgreSQL smoke test, CodeQL, Dependabot |
@@ -27,6 +27,9 @@ http://localhost:5173. Demo logins are in `.env.example`. Delete `backend/data/`
 .\scripts\new-env.ps1        # writes .env with fresh random secrets (bash: scripts/new-env.sh)
 docker compose up --build
 ```
+
+Give Docker at least 4 GB of memory. With 2 GB (check `memory=` in `%USERPROFILE%\.wslconfig`) the full stack stalls; there,
+build one image at a time and leave out `prometheus` and `grafana`.
 
 **Card top-ups locally:** put Razorpay test keys (`rzp_test_...`) in `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and
 `RAZORPAY_WEBHOOK_SECRET`. Without them the "Add by card" button is hidden and everything else works.

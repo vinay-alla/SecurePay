@@ -6,6 +6,7 @@ import io.lettuce.core.RedisURI;
 import io.lettuce.core.ScanArgs;
 import io.lettuce.core.ScanIterator;
 import io.lettuce.core.ScriptOutputType;
+import io.lettuce.core.SocketOptions;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
@@ -59,6 +60,7 @@ public class SharedRedis {
         client = RedisClient.create(uri);
         // Refuse at once while disconnected instead of queueing requests; the client reconnects by itself.
         client.setOptions(ClientOptions.builder()
+                .socketOptions(SocketOptions.builder().connectTimeout(Duration.ofSeconds(5)).build())
                 .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS).build());
         Thread.ofVirtual().name("redis-connect").start(this::connect);
     }
@@ -67,15 +69,18 @@ public class SharedRedis {
     private void connect() {
         boolean warned = false;
         while (!stopping) {
+            StatefulRedisPubSubConnection<String, String> sub = null;
             try {
                 if (commands == null) commands = client.connect();
-                StatefulRedisPubSubConnection<String, String> sub = client.connectPubSub();
+                sub = client.connectPubSub();
                 sub.addListener(new Incoming());
                 sub.sync().subscribe(CHANNEL);
                 subscription = sub;
                 log.info("Connected to Redis: rate limits and live updates are shared between servers");
                 return;
             } catch (RuntimeException e) {
+                // Left open, it could still subscribe later and deliver every message a second time.
+                if (sub != null) sub.closeAsync();
                 if (!warned) log.warn("Redis is not reachable; this server works alone until it is ({})", e.toString());
                 warned = true;
                 try {

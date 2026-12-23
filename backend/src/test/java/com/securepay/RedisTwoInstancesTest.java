@@ -1,5 +1,6 @@
 package com.securepay;
 
+import com.securepay.config.SharedRedis;
 import com.securepay.dto.AuthDtos.AuthResponse;
 import com.securepay.dto.AuthDtos.ClientInfo;
 import com.securepay.dto.AuthDtos.RegisterRequest;
@@ -32,6 +33,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -48,7 +53,9 @@ class RedisTwoInstancesTest {
     private static final long MINUTE = 60_000;
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine");
+    // Docker Desktop on Windows sometimes swallows the first connections to a new container. Give up on such an attempt
+    // after 5 s, so the pool tries again instead of waiting for it until start-up fails.
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine").withUrlParam("loginTimeout", "5");
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7").withExposedPorts(6379);
 
@@ -61,7 +68,15 @@ class RedisTwoInstancesTest {
         var second = CompletableFuture.supplyAsync(RedisTwoInstancesTest::server);
         a = first.join();
         b = second.join();
-        // The connection to Redis is made in the background; wait until each server sees the other's counts.
+        // The two connections to Redis (counters, live updates) are made in the background; wait for both, on both servers.
+        for (var pair : List.of(List.of(a, b), List.of(b, a))) {
+            AtomicBoolean heard = new AtomicBoolean();
+            pair.get(1).getBean(SharedRedis.class).subscribe(m -> { if (m.equals("warm-up")) heard.set(true); }, () -> { });
+            await().atMost(Duration.ofSeconds(40)).until(() -> {
+                pair.get(0).getBean(SharedRedis.class).publish("warm-up");
+                return heard.get();
+            });
+        }
         await().atMost(Duration.ofSeconds(20)).until(() -> {
             String key = "warm-up:" + UUID.randomUUID();
             limiter(a).allow(key, 1, MINUTE);
@@ -75,8 +90,24 @@ class RedisTwoInstancesTest {
         if (b != null) b.close();
     }
 
+    // Real servers are separate processes, but these two share one JVM and so one Logback, which cannot be set up by two
+    // threads at once. They take turns for that, then wait for each other, so the database work starts together.
+    private static final Semaphore LOGGING = new Semaphore(1);
+    private static final CyclicBarrier TOGETHER = new CyclicBarrier(2);
+
+    private static void startTogether(ConfigurableApplicationContext context) {
+        LOGGING.release();
+        try {
+            TOGETHER.await(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("the other server did not get this far", e);
+        }
+    }
+
     private static ConfigurableApplicationContext server() {
+        LOGGING.acquireUninterruptibly();
         return new SpringApplicationBuilder(SecurePayApplication.class, TestClockConfig.class)
+                .initializers(RedisTwoInstancesTest::startTogether)
                 .web(WebApplicationType.SERVLET).run(
                         "--server.port=0", "--spring.profiles.active=postgres", "--securepay.scheduler.enabled=false",
                         "--securepay.jwt.secret=test-only-0123456789abcdef0123456789abcdef",
