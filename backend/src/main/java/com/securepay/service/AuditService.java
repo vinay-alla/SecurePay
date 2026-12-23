@@ -6,6 +6,7 @@ import com.securepay.config.DemoAccounts;
 import com.securepay.model.AuditLog;
 import com.securepay.repository.AuditLogRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 
@@ -27,6 +28,10 @@ public class AuditService {
     }
 
     public void log(String actor, String action, String target, String details) {
+        // PostgreSQL refuses to write here but H2 does not, so without this the tests would miss it.
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException(action + " is audited inside a read-only transaction");
+        }
         repo.save(new AuditLog(actor, action, target, truncate(details), currentIp(), clock.instant()));
     }
 
