@@ -109,7 +109,7 @@ export default function Cards() {
                           checked={c.status === 'FROZEN'} onChange={(v) => update(c, { status: v ? 'FROZEN' : 'ACTIVE' }, v ? 'Card frozen' : 'Card unfrozen')} />
                   <Toggle label="Online payments" checked={c.onlineEnabled} disabled={c.status !== 'ACTIVE'}
                           onChange={(v) => update(c, { onlineEnabled: v }, v ? 'Online payments on' : 'Online payments off')} />
-                  <Toggle label="International use" description="Off by default for your safety."
+                  <Toggle label="International use" description="Needed to pay merchants outside India. Off by default for your safety."
                           checked={c.internationalEnabled} disabled={c.status !== 'ACTIVE'}
                           onChange={(v) => update(c, { internationalEnabled: v }, v ? 'International use on' : 'International use off')} />
                   <form className="flex items-end gap-2" onSubmit={(e) => {

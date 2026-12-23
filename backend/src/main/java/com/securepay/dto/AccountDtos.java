@@ -54,9 +54,10 @@ public final class AccountDtos {
                             BigDecimal usedToday, BigDecimal usedThisMonth) {
     }
 
-    public record BillerDto(String accountNumber, String name, String category) {
+    public record BillerDto(String accountNumber, String name, String category, String country, boolean international) {
         public static BillerDto of(Account a) {
-            return new BillerDto(a.getAccountNumber(), a.getUser().getFullName(), a.getMerchantCategory());
+            return new BillerDto(a.getAccountNumber(), a.getUser().getFullName(), a.getMerchantCategory(),
+                    a.getMerchantCountry(), a.isForeignMerchant());
         }
     }
 
