@@ -11,7 +11,9 @@ training/generate_data.py  synthetic fallback: imbalanced (2% fraud) with overla
 training/train.py          LR, RF, Isolation Forest and LightGBM; per-model threshold tuning; saves the best
 api/main.py                FastAPI app: /predict, /health, /model
 api/explain.py             turns SHAP values into readable reasons
-datasets/, models/         generated files (git-ignored, except models/metrics.json)
+datasets/, models/         generated files (git-ignored)
+results/metrics.json       the recorded results quoted below; training never touches it
+pretrained/                optional: a model committed here is served instead of training during the Docker build
 ```
 
 ## Run
@@ -25,12 +27,16 @@ uvicorn api.main:app --port 8000
 python -m pytest -q
 ```
 
+Package versions are pinned exactly in `requirements.txt`, so the same code gives the same model. Training writes the model
+and its metrics to `models/`. To make a run the recorded one, copy `models/metrics.json` to `results/metrics.json`.
+
 ## Training on PaySim
 
 [PaySim](https://www.kaggle.com/datasets/ealaxi/paysim1) is a public simulation of a month of mobile-money
 transactions, built from real logs (6.3 million rows, 0.13% fraud). Download it from Kaggle (a free account is
 needed) and save the CSV as `datasets/paysim.csv`; `train.py` picks it up automatically, or force it with
-`--source paysim`. How each column becomes a SecurePay feature is documented at the top of `paysim.py`.
+`--source paysim`. The file (about 470 MB) is too large for GitHub, so to put a PaySim model on the live site train it into
+`pretrained/` and commit that folder: `python training/train.py --source paysim --models-dir pretrained`. How each column becomes a SecurePay feature is documented at the top of `paysim.py`.
 
 - **Time-based split**: train on the first 60% of hours, tune on the next 20%, test on the last 20%, so the
   model is always judged on transactions that happen after the ones it learnt from.

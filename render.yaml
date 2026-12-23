@@ -70,8 +70,8 @@ services:
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
 
-  # Python fraud model (FastAPI). Trains at build time: on PaySim if ml-service/datasets/paysim.csv is committed,
-  # otherwise on the synthetic dataset.
+  # Python fraud model (FastAPI). Uses the model in ml-service/pretrained if one is committed (see OWNER_TODO.md),
+  # otherwise trains on synthetic data at build time.
   - type: web
     name: securepay-ml
     runtime: docker

@@ -16,9 +16,10 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
-# Generated ML artefacts (re-create with training/generate_data.py and training/train.py)
+# Generated ML artefacts (re-create with training/generate_data.py and training/train.py).
+# The recorded results live in ml-service/results, which training never writes to.
 ml-service/datasets/*.csv
-ml-service/models/*.joblib
+ml-service/models/
 
 # IDE / OS
 .idea/
@@ -32,3 +33,7 @@ backend/data/
 
 # Personal interview-prep notes (kept local)
 documentation/RESUME.md
+
+# Test reports written for CI
+frontend/vitest.json
+ml-service/pytest.xml

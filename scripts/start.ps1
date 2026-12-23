@@ -53,7 +53,8 @@ if (-not $javaHome -or -not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) {
 }
 $env:JAVA_HOME = $javaHome
 Write-Host "    Java:   $javaHome"
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js not found. Install it from https://nodejs.org (version 20 or newer).' }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Fail 'Node.js not found. Install version 22 or newer from https://nodejs.org.' }
+if ([int]((node --version) -replace '^v(\d+)\..*$', '$1') -lt 22) { Fail "Node.js $(node --version) is too old. Install version 22 or newer from https://nodejs.org." }
 Write-Host "    Node:   $(node --version)"
 $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python -and -not $NoMl) {
