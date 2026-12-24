@@ -47,6 +47,10 @@ public class ScheduledPayment {
     @Column(nullable = false)
     private Instant nextRunAt;
 
+    /** The day a monthly payment was set up for (1-31). Months without it use their last day; see ScheduleService. */
+    @Column(nullable = false)
+    private int dayOfMonth;
+
     private LocalDate endDate;
 
     @Enumerated(EnumType.STRING)
@@ -67,7 +71,7 @@ public class ScheduledPayment {
 
     public ScheduledPayment(User user, Account fromAccount, String toAccountNumber, BigDecimal amount,
                             BankTransaction.Category category, String description, Frequency frequency,
-                            Instant nextRunAt, LocalDate endDate, String deviceId, Instant createdAt) {
+                            Instant nextRunAt, int dayOfMonth, LocalDate endDate, String deviceId, Instant createdAt) {
         this.user = user;
         this.fromAccount = fromAccount;
         this.toAccountNumber = toAccountNumber;
@@ -76,6 +80,7 @@ public class ScheduledPayment {
         this.description = description;
         this.frequency = frequency;
         this.nextRunAt = nextRunAt;
+        this.dayOfMonth = dayOfMonth;
         this.endDate = endDate;
         this.deviceId = deviceId;
         this.createdAt = createdAt;
@@ -98,6 +103,7 @@ public class ScheduledPayment {
     public Frequency getFrequency() { return frequency; }
     public Instant getNextRunAt() { return nextRunAt; }
     public void setNextRunAt(Instant nextRunAt) { this.nextRunAt = nextRunAt; }
+    public int getDayOfMonth() { return dayOfMonth; }
     public LocalDate getEndDate() { return endDate; }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }

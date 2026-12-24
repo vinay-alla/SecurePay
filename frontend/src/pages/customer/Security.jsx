@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthenticatorCard from '../../components/Authenticator.jsx';
+import PasskeysCard from '../../components/Passkeys.jsx';
 import { PinSetupDialog } from '../../components/Pin.jsx';
 import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Toggle } from '../../components/ui.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -149,7 +150,7 @@ export default function Security() {
           <form onSubmit={saveProfile} className="space-y-4">
             <Field label="Full name" error={error?.fieldErrors?.fullName}><Input required maxLength={120} value={profile.fullName} onChange={(e) => setProfile({ ...profile, fullName: e.target.value })} /></Field>
             <Field label="Email" hint={user.emailVerified ? 'Verified' : 'Not verified yet: verify it from the dashboard.'}><Input value={user.email} disabled /></Field>
-            <Field label="Mobile number (for SMS alerts)" error={error?.fieldErrors?.phone}><Input type="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+91 98765 43210" /></Field>
+            <Field label="Mobile number" hint="So people can pay you by phone number." error={error?.fieldErrors?.phone}><Input type="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+91 98765 43210" /></Field>
             <Field label={t('top.language')}>
               <Select value={profile.preferredLanguage} onChange={(e) => setProfile({ ...profile, preferredLanguage: e.target.value })}>
                 {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
@@ -173,6 +174,7 @@ export default function Security() {
               </div>
             </div>
           </Card>
+          <PasskeysCard />
           <AuthenticatorCard />
           <Card title="Change password">
             <form onSubmit={changePassword} className="space-y-4">

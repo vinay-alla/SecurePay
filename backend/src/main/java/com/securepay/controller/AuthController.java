@@ -12,6 +12,7 @@ import com.securepay.dto.PageDto;
 import com.securepay.security.AuthUser;
 import com.securepay.service.AuthService;
 import com.securepay.service.DeviceService;
+import com.securepay.service.PasskeyService;
 import com.securepay.service.TotpService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -30,10 +31,12 @@ public class AuthController {
     private final DeviceService devices;
     private final TotpService totp;
     private final SessionService sessions;
+    private final PasskeyService passkeys;
     private final SecurePayProperties props;
 
     public AuthController(AuthService auth, DeviceService devices, TotpService totp, SessionService sessions,
-                          SecurePayProperties props) {
+                          PasskeyService passkeys, SecurePayProperties props) {
+        this.passkeys = passkeys;
         this.sessions = sessions;
         this.props = props;
         this.auth = auth;
@@ -185,6 +188,42 @@ public class AuthController {
     public Map<String, String> totpDisable(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody TotpDisableRequest req) {
         totp.disable(user.id(), req.password(), req.code());
         return Map.of("message", "Authenticator sign-in is off");
+    }
+
+    // ------------------------------------------------------------------ passkeys
+
+    /** Passkey sign-in, step 1: a one-time challenge. */
+    @PostMapping("/login/passkey/options")
+    public PasskeyOptions passkeyLoginOptions() {
+        return passkeys.startSignIn();
+    }
+
+    /** Passkey sign-in, step 2: the signed challenge. Takes the place of password and code. */
+    @PostMapping("/login/passkey")
+    public AuthResponse passkeyLogin(@Valid @RequestBody PasskeyLoginRequest req, HttpServletRequest http, HttpServletResponse res) {
+        return withCookie(passkeys.finishSignIn(req.ceremony(), req.credential(), client(http)), http, res);
+    }
+
+    @GetMapping("/passkeys")
+    public List<PasskeyDto> passkeys(@AuthenticationPrincipal AuthUser user) {
+        return passkeys.list(user.id());
+    }
+
+    @PostMapping("/passkeys/options")
+    public PasskeyOptions passkeyOptions(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody AddPasskeyRequest req) {
+        return passkeys.startAdding(user.id(), req.password());
+    }
+
+    @PostMapping("/passkeys")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PasskeyDto addPasskey(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody NewPasskeyRequest req) {
+        return passkeys.finishAdding(user.id(), req.ceremony(), req.label(), req.credential());
+    }
+
+    @DeleteMapping("/passkeys/{id}")
+    public Map<String, String> removePasskey(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        passkeys.remove(user.id(), id);
+        return Map.of("message", "Passkey removed");
     }
 
     // ------------------------------------------------------------------ refresh cookie

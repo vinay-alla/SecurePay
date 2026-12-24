@@ -113,7 +113,7 @@ export default function AuthenticatorCard() {
       ) : (
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-slate-600">Stronger than emailed codes: the code is made on your phone, so it can&apos;t be intercepted.</p>
-          <Button onClick={start} busy={busy}>Set up</Button>
+          <Button className="shrink-0" onClick={start} busy={busy}>Set up</Button>
         </div>
       )}
     </Card>

@@ -77,7 +77,9 @@ async function doRefresh() {
   const run = async () => {
     // Another tab may have refreshed while this one waited for the lock; the cookie it left is the current one.
     const res = await fetch('/api/auth/refresh', { method: 'POST', headers: { ...CLIENT_HEADER, 'X-Device-Id': deviceId() }, credentials: 'same-origin' });
-    if (!res.ok) return null;
+    // Only a refusal ends the session. A 502 while the server restarts, or a 429, says nothing about it.
+    if (res.status === 401 || res.status === 403) return null;
+    if (!res.ok) throw new Error(`refresh failed (${res.status})`);
     const data = await res.json();
     session.save(data.token, data.user);
     return data.token;
@@ -88,7 +90,7 @@ async function doRefresh() {
     if (!token && memoryToken === before) session.clear();
     return token;
   } catch {
-    return null; // offline: keep the session and let the caller report the network problem
+    return null; // offline or restarting: keep the session and let the caller report the network problem
   }
 }
 
@@ -178,6 +180,16 @@ async function send(path, { method = 'GET', body, idempotencyKey, idempotent, pi
   return res;
 }
 
+/** Our server always answers in JSON; anything else is a proxy's error page, which nobody should have to read. */
+function parse(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: 'SecurePay is not answering right now. Please try again in a moment.' };
+  }
+}
+
 async function handle(res, { raw = false } = {}) {
   if (res.status === 401 && res.sentToken) {
     session.clear();
@@ -185,18 +197,10 @@ async function handle(res, { raw = false } = {}) {
     throw new ApiError(401, { message: 'Your session has ended. Please sign in again.' });
   }
   if (raw) {
-    if (!res.ok) throw new ApiError(res.status, { message: await res.text() });
+    if (!res.ok) throw new ApiError(res.status, parse(await res.text()));
     return res;
   }
-  const text = await res.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { message: text };
-    }
-  }
+  const data = parse(await res.text());
   // 422 carries a normal transaction result whose status is FAILED; let the page show it.
   if (!res.ok && res.status !== 422) throw new ApiError(res.status, data);
   return data;

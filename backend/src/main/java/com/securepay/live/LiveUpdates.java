@@ -1,9 +1,14 @@
 package com.securepay.live;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.securepay.config.SharedRedis;
 import com.securepay.dto.AlertDto;
 import com.securepay.exception.ApiException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -11,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,11 +31,13 @@ import java.util.function.BooleanSupplier;
  * travels on the stream. The one exception is a customer's own new alert, which is shown as a toast.
  * <p>
  * Each stream has its own queue and virtual thread, so a slow browser never delays a payment or other streams.
- * In memory, so it works for a single backend instance; several would need a broker such as Redis pub/sub.
+ * With REDIS_URL set, every message also goes to the other servers, which pass it to their own browsers. The browsers
+ * on this server are told directly, so they never depend on Redis.
  */
 @Component
 public class LiveUpdates {
 
+    private static final Logger log = LoggerFactory.getLogger(LiveUpdates.class);
     public static final int MAX_STREAMS = 500;
     public static final int MAX_STREAMS_PER_IP = 30;
     private static final int QUEUE_SIZE = 256;
@@ -40,10 +48,21 @@ public class LiveUpdates {
         private static final Message RECHECK = new Message("recheck", null);
     }
 
+    /** What one server tells the others: userId null = all admins (or, for a re-check, everybody). */
+    record Shared(String from, boolean recheck, Long userId, Message message) {
+    }
+
     private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
+    private final String serverId = UUID.randomUUID().toString();
+    private final SharedRedis redis;
+    private final ObjectMapper json;
     private volatile boolean stopping;
 
-    public LiveUpdates(MeterRegistry registry) {
+    public LiveUpdates(MeterRegistry registry, SharedRedis redis, ObjectMapper json) {
+        this.redis = redis;
+        this.json = json;
+        // After an interruption messages may be missing: ending the streams makes each browser reconnect and reload.
+        redis.subscribe(this::receive, () -> streams.forEach(Stream::close));
         Gauge.builder("securepay.live.streams", streams, Set::size)
                 .description("Browsers currently connected for live updates").register(registry);
     }
@@ -63,20 +82,44 @@ public class LiveUpdates {
     }
 
     public void toUser(Long userId, Message message) {
-        streams.stream().filter(s -> s.userId.equals(userId)).forEach(s -> s.offer(message));
+        send(new Shared(serverId, false, userId, message));
     }
 
     public void toAdmins(Message message) {
-        streams.stream().filter(s -> s.admin).forEach(s -> s.offer(message));
+        send(new Shared(serverId, false, null, message));
     }
 
     /** The user changed (password, status, "sign out everywhere"): end their streams now if the session is no longer valid. */
     public void recheck(Long userId) {
-        toUser(userId, Message.RECHECK);
+        send(new Shared(serverId, true, userId, null));
     }
 
     public void recheckAll() {
-        streams.forEach(s -> s.offer(Message.RECHECK));
+        send(new Shared(serverId, true, null, null));
+    }
+
+    private void send(Shared s) {
+        deliver(s);
+        try {
+            redis.publish(json.writeValueAsString(s));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e); // our own small records always serialise
+        }
+    }
+
+    private void receive(String text) {
+        try {
+            Shared s = json.readValue(text, Shared.class);
+            if (!serverId.equals(s.from())) deliver(s);
+        } catch (JsonProcessingException e) {
+            log.warn("Ignored a live update this version does not understand: {}", e.getOriginalMessage());
+        }
+    }
+
+    private void deliver(Shared s) {
+        Message message = s.recheck() ? Message.RECHECK : s.message();
+        streams.stream().filter(x -> s.userId() == null ? s.recheck() || x.admin : x.userId.equals(s.userId()))
+                .forEach(x -> x.offer(message));
     }
 
     public int count() {

@@ -89,11 +89,18 @@ POST /api/transactions/transfer  (Idempotency-Key, X-Device-Id)
 ## Known limitations / next steps
 
 - One-time codes are shown on screen in demo mode instead of being emailed or texted.
-- The rate limiter, the live-update streams and the scheduler are single-instance (use Redis and a distributed lock such as ShedLock
-  to run several backend instances).
 - The system cash account is a single hot row for deposits/withdrawals; shard it if throughput matters.
 
-## Background jobs (`SchedulingConfig`)
+## Several servers
+
+- **Rate limits and live updates** are kept in memory, or shared through Redis when `REDIS_URL` is set (`SharedRedis`).
+  Redis is never needed for a payment: a call waits at most 300 ms, then the server carries on alone and tries again later.
+- **Timed jobs** take a lock row in the application's own database (ShedLock, `JobLockConfig`), so one server runs them.
+- **Seeding** takes a PostgreSQL advisory lock, so servers may start at the same time on an empty database.
+- Sessions, passkey challenges and one-time codes are already in the database. The short PIN cache is per server and
+  bound to the stored hash, so a changed PIN is noticed everywhere.
+
+## Background jobs (`BackgroundJobs`)
 
 Every 30 seconds: run due scheduled payments (each through the normal pipeline, with idempotency key
 `sched-{id}-{run}` so a crash and retry cannot pay twice, and catch-up runs collapsed into one), then release

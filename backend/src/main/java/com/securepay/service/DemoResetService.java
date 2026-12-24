@@ -4,6 +4,7 @@ import com.securepay.config.DataSeeder;
 import com.securepay.config.SecurePayProperties;
 import com.securepay.live.LiveUpdates;
 import com.securepay.security.RateLimiter;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -28,13 +29,14 @@ import java.util.Locale;
  * so the shared demo starts each day clean whatever visitors did to it.
  *
  * <ul>
- *   <li>Every table is emptied except Flyway's history and the fraud rules; the rules go back to their defaults,
+ *   <li>Every table is emptied except Flyway's history, the job locks and the fraud rules; the rules go back to their defaults,
  *       undoing any admin edits.</li>
  *   <li>A free server is usually asleep at 03:00. The time of the last reset is stored, and a missed one runs at the
  *       next start, before the server reports itself ready.</li>
  *   <li>Row ids keep counting up (CONTINUE IDENTITY), so a token issued before the reset names a user id that no
  *       longer exists and is rejected: everyone is signed out.</li>
- *   <li>In-memory state (remembered PINs, rate-limit windows, mail counters) is cleared too.</li>
+ *   <li>Remembered PINs and the rate-limit and mail counters are cleared too.</li>
+ *   <li>With several servers one of them does it (see JobLockConfig), and only if it has not been done yet.</li>
  * </ul>
  * Only runs when securepay.demo.public-demo=true.
  */
@@ -42,27 +44,26 @@ import java.util.Locale;
 public class DemoResetService {
 
     private static final Logger log = LoggerFactory.getLogger(DemoResetService.class);
-    private static final List<String> KEEP = List.of("flyway_schema_history", "fraud_rules", "demo_state");
+    static final String LOCK = "demo-reset";
+    private static final List<String> KEEP = List.of("flyway_schema_history", "fraud_rules", "demo_state", "shedlock");
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final DataSeeder seeder;
     private final PinService pins;
     private final RateLimiter rateLimits;
-    private final MailService mail;
     private final LiveUpdates live;
     private final SecurePayProperties props;
     private final Clock clock;
 
     public DemoResetService(JdbcTemplate jdbc, TransactionTemplate tx, DataSeeder seeder, PinService pins,
-                            RateLimiter rateLimits, MailService mail, LiveUpdates live,
+                            RateLimiter rateLimits, LiveUpdates live,
                             SecurePayProperties props, Clock clock) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.seeder = seeder;
         this.pins = pins;
         this.rateLimits = rateLimits;
-        this.mail = mail;
         this.live = live;
         this.props = props;
         this.clock = clock;
@@ -70,18 +71,20 @@ public class DemoResetService {
 
     /** Runs the reset that came due while the server was asleep or down, if there was one. */
     @EventListener(ApplicationReadyEvent.class)
+    @SchedulerLock(name = LOCK)
     public void catchUp() {
         if (!props.demo().publicDemo()) return;
         Instant due = nextAfter(lastReset());
         if (due != null && !due.isAfter(clock.instant())) {
-            log.info("The demo reset due at {} was missed; running it now", due);
+            log.info("Running the demo reset due at {}", due);
             reset();
         }
     }
 
     @Scheduled(cron = "${securepay.demo.reset-cron}", zone = "${securepay.timezone}")
+    @SchedulerLock(name = LOCK)
     public void scheduledReset() {
-        if (props.demo().publicDemo()) reset();
+        catchUp();
     }
 
     /** Empties the database and re-seeds it. */
@@ -108,7 +111,6 @@ public class DemoResetService {
         seeder.run(null);
         pins.forgetAll();
         rateLimits.reset();
-        mail.reset();
         live.recheckAll(); // everyone signed in before the reset no longer exists
         log.info("Demo data reset in {} ms", System.currentTimeMillis() - started);
     }

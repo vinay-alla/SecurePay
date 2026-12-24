@@ -45,8 +45,8 @@ function Receive() {
     api('/accounts').then((a) => {
       setAccounts(a);
       if (a[0]) setForm((f) => ({ ...f, accountNumber: a[0].accountNumber }));
-    });
-  }, []);
+    }).catch((err) => toast(err, 'error'));
+  }, [toast]);
 
   // Use the Pay ID for the primary account (shorter, nicer QR); a specific account number otherwise.
   const usePayId = user.payId && form.accountNumber === accounts?.[0]?.accountNumber;

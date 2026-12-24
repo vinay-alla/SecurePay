@@ -9,23 +9,48 @@ import com.securepay.repository.AlertRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 
-/** In-app notifications. Email/SMS delivery would plug in here later. */
+/**
+ * Notifications: always in the app, and warnings also by email when mail is configured and the customer has verified the
+ * address (an unverified one may belong to somebody else).
+ */
 @Service
 public class AlertService {
 
     private final AlertRepository repo;
+    private final MailService mail;
     private final Clock clock;
 
-    public AlertService(AlertRepository repo, Clock clock) {
+    public AlertService(AlertRepository repo, MailService mail, Clock clock) {
         this.repo = repo;
+        this.mail = mail;
         this.clock = clock;
     }
 
     public void notify(User user, String type, Alert.Severity severity, String message, Long transactionId) {
-        repo.save(new Alert(user, type, severity, message, transactionId, clock.instant()));
+        Long id = repo.save(new Alert(user, type, severity, message, transactionId, clock.instant())).getId();
+        if (severity == Alert.Severity.INFO || !user.isEmailVerified() || !mail.reaches(user.getEmail())) return;
+        String email = user.getEmail();
+        String name = user.getFullName();
+        afterCommit(() -> mail.sendAlert(email, name, type, message, () -> repo.markEmailed(id)));
+    }
+
+    /** A payment that is rolled back must not have sent an email about itself. */
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional(readOnly = true)

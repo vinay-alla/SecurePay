@@ -12,6 +12,8 @@ import java.time.Instant;
 @Table(name = "accounts")
 public class Account {
 
+    public static final String HOME_COUNTRY = "IN";
+
     public enum Type { SAVINGS, CURRENT, SYSTEM }
 
     public enum Status { ACTIVE, FROZEN, CLOSED }
@@ -54,6 +56,10 @@ public class Account {
 
     /** Set for verified merchant and biller accounts (e.g. UTILITIES, FOOD). */
     private String merchantCategory;
+
+    /** Country the merchant is based in (ISO code, "IN" for India). Null for ordinary accounts. */
+    @Column(length = 2)
+    private String merchantCountry;
 
     @Version
     private long version;
@@ -124,6 +130,11 @@ public class Account {
     public BigDecimal getMonthlyLimit() { return Money.toRupeesOrNull(monthlyLimitPaise); }
     public void setMonthlyLimit(BigDecimal monthlyLimit) { this.monthlyLimitPaise = Money.toPaiseOrNull(monthlyLimit); }
     public String getMerchantCategory() { return merchantCategory; }
-    public void setMerchantCategory(String merchantCategory) { this.merchantCategory = merchantCategory; }
+    public String getMerchantCountry() { return merchantCountry; }
+    public void makeMerchant(String category, String country) {
+        this.merchantCategory = category;
+        this.merchantCountry = country;
+    }
+    public boolean isForeignMerchant() { return merchantCategory != null && !HOME_COUNTRY.equals(merchantCountry); }
     public boolean isMerchant() { return merchantCategory != null; }
 }

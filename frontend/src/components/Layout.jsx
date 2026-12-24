@@ -14,6 +14,7 @@ const customerNav = [
     { to: '/app/pay', key: 'nav.pay', icon: 'send' },
     { to: '/app/qr', key: 'nav.qr', icon: 'qr' },
     { to: '/app/people', key: 'nav.people', icon: 'users' },
+    { to: '/app/beneficiaries', key: 'nav.beneficiaries', icon: 'userCheck' },
     { to: '/app/requests', key: 'nav.requests', icon: 'arrowDownLeft', badge: 'requests' },
     { to: '/app/payments', key: 'nav.payments', icon: 'receipt' },
   ] },

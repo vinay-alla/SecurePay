@@ -41,6 +41,7 @@ export default function Cards() {
   const [cards, setCards] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ accountId: '', network: 'RUPAY' });
   const [limitDraft, setLimitDraft] = useState({});
   const [error, setError] = useState(null);
@@ -51,7 +52,7 @@ export default function Cards() {
     api('/accounts').then((a) => {
       setAccounts(a);
       if (a[0]) setForm((f) => ({ ...f, accountId: String(a[0].id) }));
-    });
+    }).catch(setError);
   }, [load]);
 
   const update = async (card, body, message) => {
@@ -67,6 +68,7 @@ export default function Cards() {
   const create = async (e) => {
     e.preventDefault();
     setError(null);
+    setBusy(true); // a second click must not make a second card
     try {
       await api('/cards', { method: 'POST', body: { accountId: Number(form.accountId), network: form.network } });
       toast('Virtual card created');
@@ -74,6 +76,8 @@ export default function Cards() {
       load();
     } catch (err) {
       setError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -109,7 +113,7 @@ export default function Cards() {
                           checked={c.status === 'FROZEN'} onChange={(v) => update(c, { status: v ? 'FROZEN' : 'ACTIVE' }, v ? 'Card frozen' : 'Card unfrozen')} />
                   <Toggle label="Online payments" checked={c.onlineEnabled} disabled={c.status !== 'ACTIVE'}
                           onChange={(v) => update(c, { onlineEnabled: v }, v ? 'Online payments on' : 'Online payments off')} />
-                  <Toggle label="International use" description="Off by default for your safety."
+                  <Toggle label="International use" description="Needed to pay merchants outside India. Off by default for your safety."
                           checked={c.internationalEnabled} disabled={c.status !== 'ACTIVE'}
                           onChange={(v) => update(c, { internationalEnabled: v }, v ? 'International use on' : 'International use off')} />
                   <form className="flex items-end gap-2" onSubmit={(e) => {
@@ -146,7 +150,7 @@ export default function Cards() {
               </Select>
             </Field>
             <p className="text-xs text-slate-500">New cards start with a 25,000 per-payment limit, online on and international off. A brand-new card used online gets a few extra risk points for 24 hours.</p>
-            <Button type="submit" className="w-full">Create card</Button>
+            <Button type="submit" className="w-full" busy={busy}>Create card</Button>
           </form>
         </Modal>
       )}

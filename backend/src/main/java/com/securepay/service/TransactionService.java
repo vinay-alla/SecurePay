@@ -699,6 +699,10 @@ public class TransactionService {
         if (card != null) {
             if (card.getStatus() != Card.Status.ACTIVE) return "Card ending " + card.getLast4() + " is " + card.getStatus().name().toLowerCase();
             if (!card.isOnlineEnabled()) return "Online payments are turned off for card ending " + card.getLast4();
+            if (to.isForeignMerchant() && !card.isInternationalEnabled()) {
+                return "International payments are turned off for card ending " + card.getLast4()
+                        + ". Turn on International use under Cards to pay merchants outside India";
+            }
             YearMonth expiry = YearMonth.of(card.getExpiryYear(), card.getExpiryMonth());
             if (YearMonth.now(clock.withZone(props.zone())).isAfter(expiry)) return "Card ending " + card.getLast4() + " has expired";
             if (amount.compareTo(card.getPerTxnLimit()) > 0) {

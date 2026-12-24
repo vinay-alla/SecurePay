@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../../components/icons.jsx';
 import PaymentResult from '../../components/PaymentResult.jsx';
 import { usePin } from '../../components/Pin.jsx';
-import { Button, Card, ErrorBanner, Field, Input, Loading, PageHeader, Select, Tabs } from '../../components/ui.jsx';
+import { Button, Card, ErrorBanner, Field, Input, Loading, Notice, PageHeader, Select, Tabs } from '../../components/ui.jsx';
 import { useT } from '../../context/Preferences.jsx';
 import { api, money, newIdempotencyKey } from '../../services/api.js';
 
@@ -81,6 +81,9 @@ export default function Payments() {
     setForm((f) => ({ ...f, consumerNumber: '', amount: '', description: '' }));
   };
 
+  const card = data?.cards.find((c) => String(c.id) === form.cardId);
+  const cardBlockedAbroad = tab === 'shops' && selected?.international && card && !card.internationalEnabled;
+
   if (!data) return error ? <ErrorBanner error={error} /> : <Loading />;
   if (result) return (<><PageHeader icon="receipt" title="Payment result" /><PaymentResult result={result} onUpdate={setResult} onNew={reset} /></>);
 
@@ -102,7 +105,7 @@ export default function Payments() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-slate-900">{m.name}</span>
-                    <span className="block text-xs capitalize text-slate-500">{m.category.toLowerCase()}</span>
+                    <span className="block text-xs capitalize text-slate-500">{m.category.toLowerCase()}{m.international && <> · <span className="normal-case">outside India ({m.country})</span></>}</span>
                   </span>
                   <Icon name="shieldCheck" className="h-4 w-4 text-emerald-600" title="Verified" />
                 </button>
@@ -123,6 +126,9 @@ export default function Payments() {
                     {data.cards.map((c) => <option key={c.id} value={c.id}>{c.network} card •• {c.last4} (limit {money(c.perTxnLimit)})</option>)}
                   </Select>
                 </Field>
+              )}
+              {cardBlockedAbroad && (
+                <Notice tone="warning">International use is off for this card, so this payment will be declined. <Link className="font-medium underline" to="/app/cards">Turn it on under Cards</Link></Notice>
               )}
               {!form.cardId && (
                 <Field label="From account">

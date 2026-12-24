@@ -21,7 +21,7 @@ import java.time.*;
 import java.util.List;
 
 /**
- * Scheduled and recurring transfers. A background job (SchedulingConfig) calls runDue() every 30 seconds.
+ * Scheduled and recurring transfers. A background job (BackgroundJobs) calls runDue() every 30 seconds.
  * Each run is a normal transfer through the full risk pipeline, with an idempotency key derived from the
  * schedule and run number, so a crash and retry can never pay twice.
  */
@@ -44,7 +44,7 @@ public class ScheduleService {
 
     public record ScheduleDto(Long id, Long fromAccountId, String fromAccountNumber, String toAccountNumber,
                               String toName, BigDecimal amount, String category, String description, String frequency,
-                              Instant nextRunAt, LocalDate endDate, String status, int runs, String lastStatus,
+                              Instant nextRunAt, int dayOfMonth, LocalDate endDate, String status, int runs, String lastStatus,
                               String lastMessage, Instant lastRunAt) {
     }
 
@@ -103,7 +103,7 @@ public class ScheduleService {
         BankTransaction.Category category = req.category() == null ? BankTransaction.Category.TRANSFER : req.category();
         ScheduledPayment s = repo.save(new ScheduledPayment(user, from, toNumber, req.amount(), category,
                 req.description() == null || req.description().isBlank() ? null : req.description().trim(),
-                req.frequency(), first, req.endDate(), DeviceService.normalise(deviceId), clock.instant()));
+                req.frequency(), first, req.startDate().getDayOfMonth(), req.endDate(), DeviceService.normalise(deviceId), clock.instant()));
         audit.log(user.getEmail(), "SCHEDULE_CREATED", "schedule:" + s.getId(),
                 req.frequency() + " " + req.amount() + " to " + toNumber + " from " + req.startDate());
         return toDto(s);
@@ -181,20 +181,10 @@ public class ScheduleService {
     void advance(ScheduledPayment s) {
         ZoneId zone = props.zone();
         ZonedDateTime current = s.getNextRunAt().atZone(zone);
-        ZonedDateTime next = switch (s.getFrequency()) {
-            case ONCE -> null;
-            case DAILY -> current.plusDays(1);
-            case WEEKLY -> current.plusWeeks(1);
-            case MONTHLY -> current.plusMonths(1);
-        };
+        ZonedDateTime next = following(s, current);
         // If the job was down for a while, skip ahead instead of firing a burst of catch-up payments.
         while (next != null && next.toInstant().isBefore(clock.instant())) {
-            next = switch (s.getFrequency()) {
-                case DAILY -> next.plusDays(1);
-                case WEEKLY -> next.plusWeeks(1);
-                case MONTHLY -> next.plusMonths(1);
-                case ONCE -> null;
-            };
+            next = following(s, next);
         }
         if (next == null || (s.getEndDate() != null && next.toLocalDate().isAfter(s.getEndDate()))) {
             s.setStatus(ScheduledPayment.Status.COMPLETED);
@@ -203,12 +193,33 @@ public class ScheduleService {
         }
     }
 
+    /** The first run after the given one, or null when there is none. */
+    private static ZonedDateTime following(ScheduledPayment s, ZonedDateTime run) {
+        return switch (s.getFrequency()) {
+            case ONCE -> null;
+            case DAILY -> run.plusDays(1);
+            case WEEKLY -> run.plusWeeks(1);
+            case MONTHLY -> {
+                // Always counted from the day the customer chose, never from the last run: otherwise a payment on the
+                // 31st moves to the 28th in February and stays there. A late run (resumed after a pause) can still be
+                // followed by this month's own payment.
+                ZonedDateTime sameMonth = onDay(run, YearMonth.from(run), s.getDayOfMonth());
+                yield sameMonth.isAfter(run) ? sameMonth : onDay(run, YearMonth.from(run).plusMonths(1), s.getDayOfMonth());
+            }
+        };
+    }
+
+    /** That day of the month at the run's time of day, or the month's last day when it is shorter. */
+    private static ZonedDateTime onDay(ZonedDateTime run, YearMonth month, int day) {
+        return month.atDay(Math.min(day, month.lengthOfMonth())).atTime(run.toLocalTime()).atZone(run.getZone());
+    }
+
     private ScheduleDto toDto(ScheduledPayment s) {
         String toName = accounts.findByAccountNumber(s.getToAccountNumber())
                 .map(a -> a.getUser() == null ? null : a.getUser().getFullName()).orElse(null);
         return new ScheduleDto(s.getId(), s.getFromAccount().getId(), s.getFromAccount().getAccountNumber(),
                 s.getToAccountNumber(), toName, s.getAmount(), s.getCategory().name(), s.getDescription(),
-                s.getFrequency().name(), s.getNextRunAt(), s.getEndDate(), s.getStatus().name(), s.getRuns(),
+                s.getFrequency().name(), s.getNextRunAt(), s.getDayOfMonth(), s.getEndDate(), s.getStatus().name(), s.getRuns(),
                 s.getLastStatus(), s.getLastMessage(), s.getLastRunAt());
     }
 }

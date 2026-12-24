@@ -35,10 +35,27 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 export function openLiveStream({ onReady, onChange, onDown }) {
   const stop = new AbortController();
 
+  // A page that was left can stay in the browser's back/forward cache with its stream open, and each one uses up one of
+  // the six connections a browser allows per site over HTTP/1.1. So the stream closes with the page and reopens with it.
+  let page = new AbortController(); // aborted while the page is away
+  let comeBack = () => {};
+  const hide = () => page.abort();
+  const show = () => { if (page.signal.aborted) { page = new AbortController(); comeBack(); } };
+  window.addEventListener('pagehide', hide);
+  window.addEventListener('pageshow', show);
+  const untilShown = () => new Promise((resolve) => {
+    if (!page.signal.aborted) { resolve(); return; }
+    comeBack = resolve;
+    stop.signal.addEventListener('abort', resolve, { once: true });
+  });
+
   const readOnce = async (token) => {
     const connection = new AbortController();
     const abort = () => connection.abort();
+    const { signal: away } = page;
+    if (away.aborted) return 0; // left while the token was being renewed
     stop.signal.addEventListener('abort', abort, { once: true });
+    away.addEventListener('abort', abort, { once: true });
     let watchdog = setTimeout(abort, QUIET_LIMIT);
     try {
       const res = await fetch('/api/live', { headers: { Authorization: `Bearer ${token}` }, signal: connection.signal });
@@ -62,23 +79,26 @@ export function openLiveStream({ onReady, onChange, onDown }) {
     } finally {
       clearTimeout(watchdog);
       stop.signal.removeEventListener('abort', abort);
+      away.removeEventListener('abort', abort);
     }
   };
 
   (async () => {
     let failures = 0;
     while (!stop.signal.aborted) {
+      await untilShown();
       const token = session.token() || (session.user() ? await refreshSession() : null);
-      if (!token || stop.signal.aborted) return;
+      if (stop.signal.aborted || (!token && !session.user())) return;
       const started = Date.now();
       let status = 0;
       try {
-        status = await readOnce(token);
+        if (token) status = await readOnce(token); // none: the server could not be asked; try again below
       } catch {
         // network error, server restart or watchdog: reconnect below
       }
       if (stop.signal.aborted) return;
       onDown();
+      if (page.signal.aborted) { failures = 0; continue; }
       if (status === 401) {
         // Usually the 15-minute access token ran out: renew it. If that fails the session has ended; wait for a new one
         // (this tab signing in again, or changing its password) instead of hammering the server.
@@ -92,5 +112,9 @@ export function openLiveStream({ onReady, onChange, onDown }) {
     }
   })();
 
-  return () => stop.abort();
+  return () => {
+    window.removeEventListener('pagehide', hide);
+    window.removeEventListener('pageshow', show);
+    stop.abort();
+  };
 }

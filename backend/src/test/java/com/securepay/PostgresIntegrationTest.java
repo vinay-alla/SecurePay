@@ -12,6 +12,7 @@ import com.securepay.service.AccountService;
 import com.securepay.service.AdminService;
 import com.securepay.service.AuthService;
 import com.securepay.service.DemoResetService;
+import com.securepay.service.StatementService;
 import com.securepay.service.TransactionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -63,6 +65,7 @@ class PostgresIntegrationTest {
     @Autowired AccountService accounts;
     @Autowired TransactionService transactions;
     @Autowired AdminService admin;
+    @Autowired StatementService statements;
     @Autowired DemoResetService demoReset;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
@@ -116,6 +119,20 @@ class PostgresIntegrationTest {
         assertThat(after.balance()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
         assertThat(after.availableBalance()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
         assertThat(admin.reconcile().problems()).isEmpty();
+    }
+
+    /** H2 lets a read-only transaction write; PostgreSQL refuses, so every statement download failed there. */
+    @Test
+    void aStatementDownloadIsRecordedInTheAuditLog() {
+        Long carol = register("Carol");
+        AccountDto account = accounts.listMine(carol).get(0);
+        transactions.deposit(carol, key(), account.id(), new MoneyRequest(new BigDecimal("75.00"), null));
+
+        var statement = statements.build(carol, account.id(), LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
+
+        assertThat(statement.closingPaise()).isEqualTo(7500);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action = 'STATEMENT_DOWNLOADED' AND target = ?",
+                Integer.class, account.accountNumber())).isOne();
     }
 
     @Test

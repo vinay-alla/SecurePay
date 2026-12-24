@@ -64,6 +64,29 @@ describe('api client', () => {
     expect(res.transaction.status).toBe('FAILED');
   });
 
+  it('a server that is restarting does not sign the customer out', async () => {
+    session.save(null, { id: 1 });
+    const page = '<html><h1>502 Bad Gateway</h1></html>';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(page, { status: 502 }));
+    const err = await api('/accounts').catch((e) => e);
+    expect(err.status).toBe(502);
+    expect(err.message).toBe('SecurePay is not answering right now. Please try again in a moment.'); // never raw HTML
+    expect(session.user()).toEqual({ id: 1 });
+  });
+
+  it('a refused refresh cookie does end the session', async () => {
+    session.save(null, { id: 1 });
+    reply(401, { message: 'Please sign in again' });
+    await api('/accounts').catch(() => {});
+    expect(session.user()).toBeNull();
+  });
+
+  it('a failed download shows the message, not the raw answer', async () => {
+    reply(400, { message: 'Choose a shorter period' });
+    const err = await api('/accounts/1/statement', { raw: true }).catch((e) => e);
+    expect(err.message).toBe('Choose a shorter period');
+  });
+
   it('explains when the server cannot be reached', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
     const err = await api('/accounts').catch((e) => e);

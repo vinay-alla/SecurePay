@@ -2,11 +2,13 @@ package com.securepay.dto;
 
 import com.securepay.model.UserSession;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.securepay.model.LoginHistory;
 import com.securepay.model.TrustedDevice;
 import com.securepay.model.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -95,6 +97,26 @@ public final class AuthDtos {
     }
 
     public record RecoveryCodesResponse(java.util.List<String> recoveryCodes) {
+    }
+
+    public record PasskeyDto(Long id, String label, Instant createdAt, Instant lastUsedAt) {
+        public static PasskeyDto of(com.securepay.model.Passkey k) {
+            return new PasskeyDto(k.getId(), k.getLabel(), k.getCreatedAt(), k.getLastUsedAt());
+        }
+    }
+
+    /** publicKey is what the browser's navigator.credentials call takes; ceremony is sent back with its answer. */
+    public record PasskeyOptions(String ceremony, JsonNode publicKey) {
+    }
+
+    public record AddPasskeyRequest(@NotBlank String password) {
+    }
+
+    public record NewPasskeyRequest(@NotBlank @Size(max = 64) String ceremony, @Size(max = 60) String label,
+                                    @NotNull JsonNode credential) {
+    }
+
+    public record PasskeyLoginRequest(@NotBlank @Size(max = 64) String ceremony, @NotNull JsonNode credential) {
     }
 
     public record ForgotPasswordRequest(@NotBlank @Email String email) {

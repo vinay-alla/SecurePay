@@ -17,6 +17,12 @@ services:
       interval: 5s
       retries: 10
 
+  # Optional (see REDIS_URL in .env.example): docker compose --profile redis up
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
   ml-service:
     build: ./ml-service
     healthcheck:
@@ -52,7 +58,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
 
   prometheus:
     image: prom/prometheus:v3.16.0

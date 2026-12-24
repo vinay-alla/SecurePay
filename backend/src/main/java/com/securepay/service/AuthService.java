@@ -28,7 +28,6 @@ import java.time.Instant;
 @Service
 public class AuthService {
 
-    private static final String BAD_CREDENTIALS = "Invalid email or password";
     private static final Duration LOGIN_CODE_TTL = Duration.ofMinutes(5);
     private static final Duration RESET_CODE_TTL = Duration.ofMinutes(15);
     private static final Duration EMAIL_CODE_TTL = Duration.ofHours(24);
@@ -51,6 +50,8 @@ public class AuthService {
     private final PasswordGuard guard;
     private final SessionService sessions;
     private final FieldCipher cipher;
+    /** One answer for a wrong password, an unknown email and a locked account, with the lock rule spelled out for all. */
+    private final String badCredentials;
 
     public AuthService(UserRepository users, LoginHistoryRepository loginHistory, PasswordEncoder encoder,
                        JwtService jwt, AccountService accountService, DeviceService devices, AlertService alerts,
@@ -60,6 +61,8 @@ public class AuthService {
         this.guard = guard;
         this.sessions = sessions;
         this.cipher = cipher;
+        this.badCredentials = "Invalid email or password. After " + props.security().maxFailedLogins()
+                + " wrong tries, sign-in pauses for " + props.security().lockoutMinutes() + " minutes.";
         this.demoAccounts = demoAccounts;
         this.payIds = payIds;
         this.mail = mail;
@@ -124,8 +127,9 @@ public class AuthService {
 
     /**
      * Failed attempts are committed even though we throw (noRollbackFor), so lockout counting works. Unknown emails
-     * take as long as known ones, and "disabled" is only said after the right password, so neither response nor
-     * timing tells a stranger which emails have an account.
+     * take as long as known ones, a locked account answers like an unknown one (its owner gets an alert), and
+     * "disabled" is only said after the right password, so neither response nor timing tells a stranger which emails
+     * have an account.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse login(LoginRequest req, ClientInfo client) {
@@ -135,18 +139,18 @@ public class AuthService {
         if (user == null) {
             guard.pretendToCheck(req.password());
             audit.log(req.email().trim().toLowerCase(), "LOGIN_FAILED_UNKNOWN_EMAIL", null, null);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, badCredentials);
         }
         boolean ok;
         try {
             ok = guard.matches(user, req.password(), PasswordGuard.LOGIN_FAILED);
         } catch (ApiException locked) {
             loginHistory.save(new LoginHistory(user.getId(), false, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()), device, now));
-            throw locked;
+            throw new ApiException(HttpStatus.UNAUTHORIZED, badCredentials);
         }
         if (!ok) {
             loginHistory.save(new LoginHistory(user.getId(), false, demoAccounts.visibleIp(client.ipAddress()), shorten(client.userAgent()), device, now));
-            throw new ApiException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, badCredentials);
         }
         if (user.getStatus() != User.Status.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "This user has been disabled. Contact support.");
@@ -175,6 +179,15 @@ public class AuthService {
                         CodeService.hash(req.challenge(), req.code().trim()).getBytes(StandardCharsets.UTF_8)));
         if (user.getStatus() != User.Status.ACTIVE || user.isLocked(clock.instant())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Sign-in is not allowed for this user right now");
+        }
+        return completeLogin(user, client, clock.instant());
+    }
+
+    /** The passkey was checked by {@link PasskeyService}. It already proves possession and the person, so no code is asked. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse passkeyLogin(User user, ClientInfo client) {
+        if (user.getStatus() != User.Status.ACTIVE) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "This user has been disabled. Contact support.");
         }
         return completeLogin(user, client, clock.instant());
     }

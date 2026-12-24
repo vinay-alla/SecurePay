@@ -12,6 +12,8 @@ public record SecurePayProperties(
         boolean demoMode,
         List<String> corsOrigins,
         String metricsToken,
+        String redisUrl,
+        String appUrl,
         Jwt jwt,
         Security security,
         Seed seed,

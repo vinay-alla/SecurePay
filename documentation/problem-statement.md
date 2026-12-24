@@ -38,5 +38,5 @@ Build **SecurePay**, a simulated digital banking platform that:
 
 ## Scope limits
 
-Virtual funds only. Synthetic data for ML training. OTPs are shown in the UI in demo mode instead of being
-sent by SMS. Not intended to process real financial transactions.
+Virtual funds only. Synthetic data for ML training. OTPs are emailed when mail is configured, or shown in the UI in
+demo mode; there is no SMS. Not intended to process real financial transactions.

@@ -10,6 +10,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TimeZone;
 
 /**
  * Hosting platforms (Render, Heroku, Railway) hand out the database as one DATABASE_URL in the form
@@ -20,6 +21,7 @@ public class DatabaseUrlConfig implements EnvironmentPostProcessor {
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment env, SpringApplication application) {
+        useCurrentTimeZoneName();
         String url = env.getProperty("DATABASE_URL");
         if (url == null || url.isBlank() || env.getProperty("DB_URL") != null) return;
         Map<String, Object> props = parse(url);
@@ -31,7 +33,8 @@ public class DatabaseUrlConfig implements EnvironmentPostProcessor {
         if (!databaseUrl.startsWith("postgres://") && !databaseUrl.startsWith("postgresql://")) return out;
         URI uri = URI.create(databaseUrl.replaceFirst("^postgres(ql)?://", "http://"));
         int port = uri.getPort() == -1 ? 5432 : uri.getPort();
-        String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
+        // libpq writes channel_binding (Neon adds it); pgjdbc calls it channelBinding and would silently ignore the other name.
+        String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery().replace("channel_binding=", "channelBinding=");
         out.put("spring.datasource.url", "jdbc:postgresql://" + uri.getHost() + ":" + port + uri.getRawPath() + query);
         String userInfo = uri.getRawUserInfo();
         if (userInfo != null) {
@@ -42,7 +45,16 @@ public class DatabaseUrlConfig implements EnvironmentPostProcessor {
         return out;
     }
 
+    /**
+     * Windows calls Indian time "Asia/Calcutta" and pgjdbc sends that name to the server; servers on current Debian and
+     * Ubuntu no longer know it and refuse the connection. Same zone, current name.
+     */
+    private static void useCurrentTimeZoneName() {
+        if ("Asia/Calcutta".equals(TimeZone.getDefault().getID())) TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+    }
+
+    /** Percent-decoding only: in this part of a URL a plus sign is a plus sign, but URLDecoder would make it a space. */
     private static String decode(String s) {
-        return URLDecoder.decode(s, StandardCharsets.UTF_8);
+        return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 }

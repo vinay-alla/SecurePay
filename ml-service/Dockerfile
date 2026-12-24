@@ -6,10 +6,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY training ./training
 COPY api ./api
-# Train at build time so the container always has a model: PaySim if datasets/paysim.csv is mounted into the
-# build context (see README), otherwise the synthetic fallback.
+# The container always has a model: a committed one from pretrained/ (how a PaySim model reaches the live site, because
+# the dataset is too large for GitHub), otherwise one trained here, on datasets/paysim.csv if present or synthetic data.
 COPY datasets ./datasets
-RUN python training/train.py
+COPY pretrained ./pretrained
+RUN if [ -f pretrained/fraud_model.joblib ]; then cp -r pretrained models; else python training/train.py; fi
 EXPOSE 8000
 # Several workers: one Python process serves one prediction at a time, and 50 concurrent users queued on a
 # single worker (see documentation/performance.md). PORT is set by hosts such as Render.

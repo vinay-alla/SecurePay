@@ -19,7 +19,7 @@ Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErro
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/auth/register` | `{fullName, email, password}` → `{token, expiresInSeconds, user}`; opens a savings account |
-| POST | `/auth/login` | `{email, password}` → token; 401 wrong credentials, 423 locked |
+| POST | `/auth/login` | `{email, password}` → token; 401 for wrong credentials, an unknown email or a locked account |
 | GET | `/auth/me` | Current user |
 | POST | `/auth/refresh` | Cookie + `X-SecurePay-Client` header → new access token, rotated cookie |
 | POST | `/auth/logout` | Ends this session and clears the cookie |
@@ -34,6 +34,12 @@ Errors look like `{"status":400,"error":"Bad Request","message":"...","fieldErro
 | POST | `/auth/totp/setup` | `{secret, otpauthUri}` for the QR code; not active until confirmed |
 | POST | `/auth/totp/enable` | `{code}` → `{recoveryCodes}` (8, shown once) |
 | POST | `/auth/totp/disable` | `{password, code}` (code may be a recovery code) |
+| POST | `/auth/login/passkey/options` | No auth. `{ceremony, publicKey}` for `navigator.credentials.get()` |
+| POST | `/auth/login/passkey` | No auth. `{ceremony, credential}` → token, like `/auth/login`; no second step |
+| GET | `/auth/passkeys` | My passkeys: label, created, last used |
+| POST | `/auth/passkeys/options` | `{password}` → `{ceremony, publicKey}` for `navigator.credentials.create()` |
+| POST | `/auth/passkeys` | `{ceremony, label, credential}` → the new passkey |
+| DELETE | `/auth/passkeys/{id}` | Remove one |
 | GET | `/public/config` | No auth. `{publicDemo, codesOnScreen, emailDelivery, nextResetAt, demoLogins}`; demo logins only on a public demo |
 
 Every `/api` call is rate limited per client IP when `API_RATE_LIMIT` is set (429 with `Retry-After`), sign-in

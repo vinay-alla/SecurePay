@@ -56,7 +56,7 @@ public class StatementService {
         this.clock = clock;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional // not read-only: the download is written to the audit log
     public Statement build(Long userId, Long accountId, LocalDate from, LocalDate to) {
         if (to.isBefore(from) || from.plusDays(366).isBefore(to)) throw ApiException.badRequest("Choose a date range of at most one year");
         Account account = accounts.findById(accountId)

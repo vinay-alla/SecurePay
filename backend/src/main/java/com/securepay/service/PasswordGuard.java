@@ -50,7 +50,7 @@ public class PasswordGuard {
         this.nobodysHash = encoder.encode("no account has this password");
     }
 
-    /** Takes as long as a real check, so response time does not show which emails have an account. */
+    /** Takes as long as a real check, so response time does not show which emails have an account, or are locked. */
     public void pretendToCheck(String password) {
         encoder.matches(password, nobodysHash);
     }
@@ -62,6 +62,7 @@ public class PasswordGuard {
 
     /** Checks a password and counts a failure. Throws 423 while the user is locked, even for the right password. */
     public boolean matches(User user, String password, String failureAction) {
+        if (user.isLocked(clock.instant())) pretendToCheck(password); // a quick refusal would show the account is locked
         refuseIfLocked(user);
         boolean ok = password != null && encoder.matches(password, user.getPasswordHash());
         // The slow hash above runs without a lock. From here on one attempt at a time decides, on fresh numbers, so a

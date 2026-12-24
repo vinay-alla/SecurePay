@@ -51,6 +51,7 @@ public class DataSeeder implements ApplicationRunner {
     private final com.securepay.repository.PaymentRequestRepository paymentRequests;
     private final com.securepay.service.FraudCaseService fraudCases;
     private final com.securepay.security.FieldCipher cipher;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public DataSeeder(UserRepository users, AccountRepository accounts, BankTransactionRepository txns,
                       TrustedDeviceRepository devices, AccountService accountService, LedgerService ledger,
@@ -59,7 +60,8 @@ public class DataSeeder implements ApplicationRunner {
                       com.securepay.repository.PayeeReportRepository payeeReports,
                       com.securepay.repository.PaymentRequestRepository paymentRequests,
                       com.securepay.service.FraudCaseService fraudCases,
-                      com.securepay.security.FieldCipher cipher) {
+                      com.securepay.security.FieldCipher cipher,
+                      org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.cipher = cipher;
         this.fraudCases = fraudCases;
         this.payService = payService;
@@ -74,31 +76,39 @@ public class DataSeeder implements ApplicationRunner {
         this.encoder = encoder;
         this.props = props;
         this.clock = clock;
+        this.jdbc = jdbc;
+    }
+
+    /** Two servers starting together on an empty database: the second waits here, then finds everything in place. */
+    private void oneServerAtATime() {
+        boolean postgres = Boolean.TRUE.equals(jdbc.execute((java.sql.Connection c) ->
+                "PostgreSQL".equals(c.getMetaData().getDatabaseProductName())));
+        if (postgres) jdbc.query("SELECT pg_advisory_xact_lock(7239001)", rs -> { }); // released when this transaction ends
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        oneServerAtATime();
         Instant now = clock.instant();
         Account cash = accounts.findFirstBySystemAccountTrue().orElseGet(() ->
                 accounts.save(new Account(SYSTEM_ACCOUNT_NUMBER, null, Account.Type.SYSTEM, true, now)));
 
         // Verified merchants and billers are part of the bank's directory, so they exist even without demo data.
-        if (accounts.findByMerchantCategoryIsNotNullOrderByIdAsc().isEmpty()) {
-            String[][] merchants = {
-                    {"PowerGrid Electricity", "UTILITIES"}, {"AquaCity Water Board", "UTILITIES"},
-                    {"Skyline Mobile & Broadband", "UTILITIES"}, {"CityGas Supply", "UTILITIES"},
-                    {"FreshMart Groceries", "FOOD"}, {"QuickBite Restaurants", "FOOD"},
-                    {"StyleHub Fashion", "SHOPPING"}, {"GadgetZone Electronics", "SHOPPING"},
-                    {"MetroRide Transit", "TRANSPORT"}, {"CineMax Theatres", "ENTERTAINMENT"},
-                    {"CarePlus Pharmacy", "HEALTHCARE"}, {"BrightPath Academy", "EDUCATION"}};
-            for (String[] m : merchants) {
-                String slug = m[0].toLowerCase().replaceAll("[^a-z]+", "-").replaceAll("(^-|-$)", "");
-                User owner = users.save(new User(m[0], slug + "@merchants.securepay.local",
-                        encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now));
-                Account acc = accountService.open(owner, Account.Type.CURRENT);
-                acc.setMerchantCategory(m[1]);
-            }
+        // Each is looked up by name, so one added in a later version also reaches databases seeded before it.
+        String[][] merchants = {
+                {"PowerGrid Electricity", "UTILITIES", "IN"}, {"AquaCity Water Board", "UTILITIES", "IN"},
+                {"Skyline Mobile & Broadband", "UTILITIES", "IN"}, {"CityGas Supply", "UTILITIES", "IN"},
+                {"FreshMart Groceries", "FOOD", "IN"}, {"QuickBite Restaurants", "FOOD", "IN"},
+                {"StyleHub Fashion", "SHOPPING", "IN"}, {"GadgetZone Electronics", "SHOPPING", "IN"},
+                {"MetroRide Transit", "TRANSPORT", "IN"}, {"CineMax Theatres", "ENTERTAINMENT", "IN"},
+                {"CarePlus Pharmacy", "HEALTHCARE", "IN"}, {"BrightPath Academy", "EDUCATION", "IN"},
+                {"Thames Books London", "SHOPPING", "GB"}};
+        for (String[] m : merchants) {
+            String email = m[0].toLowerCase().replaceAll("[^a-z]+", "-").replaceAll("(^-|-$)", "") + "@merchants.securepay.local";
+            if (users.existsByEmailIgnoreCase(email)) continue;
+            User owner = users.save(new User(m[0], email, encoder.encode(UUID.randomUUID() + "Aa1!"), User.Role.CUSTOMER, now));
+            accountService.open(owner, Account.Type.CURRENT).makeMerchant(m[1], m[2]);
         }
 
         var seed = props.seed();

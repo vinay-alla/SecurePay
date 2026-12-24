@@ -41,6 +41,14 @@ jobs:
           name: backend-coverage-report
           path: backend/target/site/jacoco/
           if-no-files-found: ignore
+      - name: Keep the test report for the badges
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-backend
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            backend/target/site/jacoco/jacoco.csv
+          if-no-files-found: error
 
   frontend:
     name: frontend (tests + build)
@@ -57,8 +65,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest.json
       - run: npm run build
+      - name: Keep the test report for the badges
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-frontend
+          path: |
+            frontend/vitest.json
+          if-no-files-found: error
 
   ml-service:
     name: ml-service (train + tests)
@@ -78,7 +93,59 @@ jobs:
           python training/generate_data.py --rows 20000
           python training/train.py
       - name: API and model tests
-        run: python -m pytest -q
+        run: python -m pytest -q --junitxml=pytest.xml
+      - name: Keep the test report for the badges
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-ml-service
+          path: |
+            ml-service/pytest.xml
+          if-no-files-found: error
+
+  badges:
+    name: badges (from this run's reports)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, ml-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/badges.test.mjs scripts/compose.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-report-*
+          path: reports
+      - run: node scripts/badges.mjs reports badges
+      - uses: actions/upload-artifact@v4
+        with:
+          name: badges
+          path: badges/
+
+  # The README reads the badge files from the "badges" branch, which holds nothing else and is replaced on every push to main.
+  publish-badges:
+    name: publish badges
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: badges
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: badges
+          path: badges
+      - name: Replace the badges branch
+        working-directory: badges
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Badges for $GITHUB_SHA"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" badges
 
   deploy-smoke:
     name: deploy images (Docker + PostgreSQL smoke test)

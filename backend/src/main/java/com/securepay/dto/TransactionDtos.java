@@ -128,7 +128,7 @@ public final class TransactionDtos {
 
     /**
      * Response to any money movement request.
-     * demoOtp is only filled in demo mode, standing in for an SMS that a real bank would send.
+     * demoOtp is only filled in demo mode, when the code could not be emailed.
      */
     public record TransactionResult(TransactionDto transaction, RiskDto risk, String message, String demoOtp,
                                     boolean replayed) {
