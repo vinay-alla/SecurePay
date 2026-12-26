@@ -57,6 +57,8 @@ decisions from **ML monitoring → Download decisions**, save the file as `datas
 - Each decision counts as 20 ordinary rows (`--feedback-weight`); otherwise a handful would vanish among 120,000 others.
 - The file holds the model's inputs and the answer, nothing that identifies a person. If a payment was answered for more
   than once, the latest answer counts. "Customer error" and "no action" are left out, because they are not a clear yes or no.
+- LightGBM and Random Forest are close, so a few new rows can change which one wins. Only LightGBM gives reasons for each
+  payment; training prints a note when another model is chosen.
 - Compare `models/metrics.json` with the previous run before serving the new model. On a public demo anybody can act as the
   analyst, so do not train a model you care about on its decisions.
 

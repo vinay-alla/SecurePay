@@ -301,6 +301,8 @@ def train(ds: Dataset, models_dir: Path, target_fpr: float) -> dict:
     calibrator.fit(val_scores[name], ds.val.y, sample_weight=ds.val.w)
 
     explainable = name == "lightgbm"
+    if not explainable:
+        print("Note: only LightGBM explains its predictions; with this model payments show no model reasons.")
     groups = feature_groups(pipeline) if explainable else None
     importance = None
     if explainable:
