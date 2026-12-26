@@ -612,7 +612,8 @@ public class TransactionService {
         t.setRiskLevel(risk.level());
         txns.save(t);
         RiskAssessment assessment = assessments.save(new RiskAssessment(t, risk.ruleScore(), risk.mlProbability(),
-                risk.modelVersion(), risk.finalScore(), risk.level(), risk.decision(), risk.reasonsText(), now));
+                risk.modelVersion(), risk.finalScore(), risk.level(), risk.decision(), risk.reasonsText(),
+                risk.featuresJson(), now));
 
         // 3. Act on the decision.
         String message;

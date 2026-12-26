@@ -35,6 +35,10 @@ public class RiskAssessment {
     @Column(length = 4000)
     private String reasons;
 
+    /** What the model was asked (JSON, names as in ml-service/training/features.py). Null for payments before V16. */
+    @Column(length = 1000)
+    private String features;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -42,7 +46,8 @@ public class RiskAssessment {
     }
 
     public RiskAssessment(BankTransaction transaction, int ruleScore, Double mlProbability, String modelVersion,
-                          int finalScore, RiskLevel riskLevel, Decision decision, String reasons, Instant createdAt) {
+                          int finalScore, RiskLevel riskLevel, Decision decision, String reasons, String features,
+                          Instant createdAt) {
         this.transaction = transaction;
         this.ruleScore = ruleScore;
         this.mlProbability = mlProbability;
@@ -51,6 +56,7 @@ public class RiskAssessment {
         this.riskLevel = riskLevel;
         this.decision = decision;
         this.reasons = reasons;
+        this.features = features;
         this.createdAt = createdAt;
     }
 
@@ -63,5 +69,6 @@ public class RiskAssessment {
     public RiskLevel getRiskLevel() { return riskLevel; }
     public Decision getDecision() { return decision; }
     public String getReasons() { return reasons; }
+    public String getFeatures() { return features; }
     public Instant getCreatedAt() { return createdAt; }
 }
