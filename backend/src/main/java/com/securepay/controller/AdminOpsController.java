@@ -13,6 +13,7 @@ import com.securepay.service.SimulationService;
 import com.securepay.service.SupportService;
 import com.securepay.service.SupportService.TicketDetail;
 import com.securepay.service.SupportService.TicketDto;
+import com.securepay.service.TrainingDataService;
 import com.securepay.service.TransactionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -39,9 +40,12 @@ public class AdminOpsController {
     private final TransactionService transactions;
     private final InsightService insights;
     private final SimulationService simulations;
+    private final TrainingDataService trainingData;
 
     public AdminOpsController(FraudCaseService cases, SupportService support, TransactionService transactions,
-                              InsightService insights, SimulationService simulations) {
+                              InsightService insights, SimulationService simulations,
+                              TrainingDataService trainingData) {
+        this.trainingData = trainingData;
         this.cases = cases;
         this.support = support;
         this.transactions = transactions;
@@ -140,6 +144,15 @@ public class AdminOpsController {
     @GetMapping("/ml")
     public MlStatus ml() {
         return insights.ml();
+    }
+
+    /** Reviewed payments as training data for ml-service/training/train.py --feedback. No personal data. */
+    @GetMapping(value = "/ml/training-data", produces = "text/csv")
+    public ResponseEntity<String> trainingData(@AuthenticationPrincipal AuthUser user) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"analyst_feedback.csv\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(trainingData.csv(user.email()));
     }
 
     @GetMapping("/health")
