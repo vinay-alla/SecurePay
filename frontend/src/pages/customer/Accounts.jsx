@@ -6,7 +6,7 @@ import { Button, Card, ErrorBanner, Field, Input, Loading, Modal, Notice, PageHe
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useLive } from '../../context/Live.jsx';
 import { useT } from '../../context/Preferences.jsx';
-import { api, money } from '../../services/api.js';
+import { api, download, money } from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import CardTopUpDialog from '../../components/CardTopUp.jsx';
 
@@ -137,17 +137,12 @@ function StatementDialog({ account, onClose }) {
 
   const [busy, setBusy] = useState(null);
 
-  const download = async (format) => {
+  const save = async (format) => {
     setError(null);
     setBusy(format);
     try {
-      const res = await api(`/accounts/${account.id}/statement?from=${range.from}&to=${range.to}&format=${format}`, { raw: true });
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `securepay-${account.accountNumber}-${range.from}-to-${range.to}.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await download(`/accounts/${account.id}/statement?from=${range.from}&to=${range.to}&format=${format}`,
+        `securepay-${account.accountNumber}-${range.from}-to-${range.to}.${format}`);
       onClose();
     } catch (err) {
       setError(err);
@@ -165,8 +160,8 @@ function StatementDialog({ account, onClose }) {
       </div>
       <p className="mt-3 text-xs text-slate-500">Built from the ledger: opening balance, every movement with the balance after it, and the closing balance.</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button icon="download" busy={busy === 'pdf'} disabled={!!busy} onClick={() => download('pdf')}>PDF</Button>
-        <Button variant="secondary" icon="download" busy={busy === 'csv'} disabled={!!busy} onClick={() => download('csv')}>CSV (spreadsheet)</Button>
+        <Button icon="download" busy={busy === 'pdf'} disabled={!!busy} onClick={() => save('pdf')}>PDF</Button>
+        <Button variant="secondary" icon="download" busy={busy === 'csv'} disabled={!!busy} onClick={() => save('csv')}>CSV (spreadsheet)</Button>
       </div>
     </Modal>
   );

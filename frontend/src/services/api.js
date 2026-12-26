@@ -206,6 +206,17 @@ async function handle(res, { raw = false } = {}) {
   return data;
 }
 
+/** Fetches a file with the signed-in user's token and lets the browser save it. */
+export async function download(path, filename) {
+  const res = await api(path, { raw: true });
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 export const money = (n) => (n === null || n === undefined ? '-' : inr.format(Number(n)));
 

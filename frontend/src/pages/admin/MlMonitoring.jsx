@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, ErrorBanner, Loading, Notice, PageHeader, StatCard } from '../../components/ui.jsx';
-import { api, dateTime } from '../../services/api.js';
+import { Button, Card, ErrorBanner, Loading, Notice, PageHeader, StatCard } from '../../components/ui.jsx';
+import { api, dateTime, download } from '../../services/api.js';
 
 const MODEL_NAMES = { logistic_regression: 'Logistic regression', random_forest: 'Random forest', isolation_forest: 'Isolation forest', lightgbm: 'LightGBM' };
 const modelName = (m) => m.replace(/^[a-z_]+/, (k) => MODEL_NAMES[k] || k.replaceAll('_', ' '));
@@ -10,8 +10,21 @@ const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(1)}%`);
 export default function MlMonitoring() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => { api('/admin/ml').then(setData).catch(setError); }, []);
+
+  const saveTrainingData = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      await download('/admin/ml/training-data', 'analyst_feedback.csv');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (!data) return error ? <ErrorBanner error={error} /> : <Loading rows={6} />;
   const metrics = data.model?.metrics;
@@ -26,6 +39,7 @@ export default function MlMonitoring() {
   return (
     <>
       <PageHeader icon="cpu" title="ML monitoring" subtitle="Layer 3 of the hybrid engine: model quality offline, and analyst feedback in production." />
+      <ErrorBanner error={error} />
       {data.serviceStatus !== 'UP' && (
         <div className="mb-4">
           <Notice tone="warning">
@@ -118,6 +132,20 @@ export default function MlMonitoring() {
           <p className="mt-2 text-xs text-slate-500">Every held or verified payment also shows its own top three model reasons next to the rule reasons in the risk panel.</p>
         </Card>
       )}
+
+      <Card title="Learning from analysts" className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-2xl text-sm text-slate-600">
+            Each time an analyst decides whether a payment was fraud, that answer can teach the model. Download the answers and train with{' '}
+            <code className="rounded bg-slate-100 px-1">--feedback</code> (see ml-service/README.md). The file holds amounts and risk signals, no names or account numbers.
+            {ds?.analyst_feedback && <> The model in use learnt from <b>{ds.analyst_feedback.rows}</b> of them.</>}
+          </p>
+          <Button variant="secondary" icon="download" busy={saving} disabled={fb.confirmedFraud + fb.falsePositives === 0} onClick={saveTrainingData}>
+            Download decisions
+          </Button>
+        </div>
+        {fb.confirmedFraud + fb.falsePositives === 0 && <p className="mt-2 text-xs text-slate-500">Nothing to download until a case is resolved.</p>}
+      </Card>
 
       <Card title="Reading these numbers" className="mt-4">
         <ul className="list-inside list-disc space-y-1 text-sm text-slate-600">
