@@ -1,0 +1,11 @@
+<!-- For image builds only: Google's copy of Maven Central, because Central sometimes refuses a shared build server (HTTP 429).
+     It keeps the id "central", so files fetched from either one count as the same. -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>
