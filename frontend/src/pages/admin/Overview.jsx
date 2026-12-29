@@ -5,7 +5,7 @@ import Icon from '../../components/icons.jsx';
 import { Button, Card, Empty, ErrorBanner, Field, Input, Loading, Notice, PageHeader, StatCard, riskColors } from '../../components/ui.jsx';
 import { useFeedback } from '../../context/Feedback.jsx';
 import { useLive } from '../../context/Live.jsx';
-import { api, dateTime, money } from '../../services/api.js';
+import { api, dateTime, download, money } from '../../services/api.js';
 
 const sevDot = { WARNING: 'bg-amber-500', CRITICAL: 'bg-rose-600', INFO: 'bg-sky-500' };
 const healthTone = { UP: 'text-emerald-700 bg-emerald-50', DEGRADED: 'text-amber-700 bg-amber-50', DOWN: 'text-rose-700 bg-rose-50',
@@ -24,15 +24,10 @@ function ReportExport() {
   const { toast } = useFeedback();
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [range, setRange] = useState(() => ({ from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today }));
-  const download = async () => {
+  const save = async () => {
     try {
-      const res = await api(`/admin/reports/transactions?from=${range.from}&to=${range.to}`, { raw: true });
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `securepay-transactions-${range.from}-to-${range.to}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await download(`/admin/reports/transactions?from=${range.from}&to=${range.to}`,
+        `securepay-transactions-${range.from}-to-${range.to}.csv`);
       toast('Report downloaded');
     } catch (err) {
       toast(err, 'error');
@@ -43,7 +38,7 @@ function ReportExport() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-40"><Field label="From"><Input type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field></div>
         <div className="w-40"><Field label="To"><Input type="date" value={range.to} min={range.from} max={today} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field></div>
-        <Button icon="download" onClick={download}>Export CSV</Button>
+        <Button icon="download" onClick={save}>Export CSV</Button>
       </div>
     </Card>
   );

@@ -3,13 +3,15 @@ import json
 import sys
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "training"))
 from features import ALL_FEATURES  # noqa: E402
 from paysim import map_paysim  # noqa: E402
-from train import paysim_dataset, threshold_for_fpr, train  # noqa: E402
+from train import add_feedback, paysim_dataset, threshold_for_fpr, train  # noqa: E402
 
 
 def paysim_rows(n: int, seed: int = 0) -> pd.DataFrame:
@@ -71,3 +73,58 @@ def test_end_to_end_training_on_paysim_format(tmp_path):
     best = next(r for r in metrics["results"] if r["model"] == metrics["selected"])
     assert best["recall"] > 0.8  # draining the whole balance is an easy signal in PaySim-style data
     assert (tmp_path / "fraud_model.joblib").exists()
+
+
+def feedback_csv(path: Path, labels: list[int], **changes) -> Path:
+    """Reviewed payments in the format the backend's /api/admin/ml/training-data returns."""
+    row = {"amount": 60000.0, "avg_amount": 0.0, "amount_to_avg_ratio": 0.0, "history_count": 0, "txn_count_10min": 0,
+           "failed_last_hour": 0, "account_age_days": 3, "new_device": 1, "new_beneficiary": 1, "hour": 12,
+           "balance_ratio": 0.6, "type": "TRANSFER", "category": "TRANSFER", **changes}
+    pd.DataFrame([{**row, "is_fraud": y} for y in labels]).to_csv(path, index=False)
+    return path
+
+
+def test_analyst_feedback_joins_the_training_rows_only(tmp_path):
+    ds = paysim_dataset(map_paysim(paysim_rows(6000)), "fixture", negative_sample=0.5)
+    rows, val, test = len(ds.train.y), ds.val, ds.test
+    ds = add_feedback(ds, feedback_csv(tmp_path / "feedback.csv", [1, 0, 1]), weight=20)
+    assert len(ds.train.X) == len(ds.train.y) == len(ds.train.w) == rows + 3
+    assert ds.train.y[-3:].tolist() == [1, 0, 1] and ds.train.w[-3:].tolist() == [20, 20, 20]
+    # Analysts only see suspicious payments, so their answers must not shape the threshold or the reported numbers.
+    assert ds.val is val and ds.test is test
+
+    metrics = train(ds, tmp_path, target_fpr=0.01)
+    assert metrics["dataset"]["analyst_feedback"] == {"rows": 3, "fraud": 2, "weight": 20}
+
+
+def test_feedback_changes_what_the_model_says_about_such_payments(tmp_path):
+    base = map_paysim(paysim_rows(6000))
+    case = pd.read_csv(feedback_csv(tmp_path / "one.csv", [1]))[ALL_FEATURES]
+
+    def score(labels: list[int]) -> float:
+        ds = add_feedback(paysim_dataset(base, "fixture", negative_sample=0.5),
+                          feedback_csv(tmp_path / "feedback.csv", labels), weight=20)
+        train(ds, tmp_path, target_fpr=0.01)
+        return joblib.load(tmp_path / "fraud_model.joblib")["pipeline"].predict_proba(case)[0, 1]
+
+    assert score([1] * 30) > 0.9
+    assert score([0] * 30) < 0.1
+
+
+@pytest.mark.parametrize("content, message", [
+    ("amount,is_fraud\n5,1\n", "missing"),
+    (",".join(ALL_FEATURES) + ",is_fraud\n", "no reviewed payments"),
+])
+def test_unusable_feedback_is_refused(tmp_path, content, message):
+    path = tmp_path / "feedback.csv"
+    path.write_text(content)
+    ds = paysim_dataset(map_paysim(paysim_rows(500)), "fixture", negative_sample=0.5)
+    with pytest.raises(SystemExit, match=message):
+        add_feedback(ds, path, weight=20)
+
+
+def test_feedback_with_a_broken_label_or_number_is_refused(tmp_path):
+    ds = paysim_dataset(map_paysim(paysim_rows(500)), "fixture", negative_sample=0.5)
+    for path in (feedback_csv(tmp_path / "label.csv", [1, 2]), feedback_csv(tmp_path / "number.csv", [1], amount="")):
+        with pytest.raises(SystemExit, match="feedback"):
+            add_feedback(ds, path, weight=20)

@@ -11,7 +11,7 @@ Schema source of truth: [`backend/src/main/resources/db/migration/V1__init.sql`]
 | `accounts` | Bank accounts | `account_number` UNIQUE, `balance`, `held_balance` (≥ 0), `status`, `system_account`, `version` |
 | `transactions` | Every money movement attempt | `reference` UNIQUE, `amount` > 0, `type`, `category`, `status`, `risk_score`, `risk_level`, `otp_hash` |
 | `ledger_entries` | Double-entry postings | `direction` DEBIT/CREDIT, `amount` > 0, `balance_after` |
-| `risk_assessments` | Explainable score per transaction | `transaction_id` UNIQUE, `rule_score`, `ml_probability`, `final_score`, `decision`, `reasons` |
+| `risk_assessments` | Explainable score per transaction | `transaction_id` UNIQUE, `rule_score`, `ml_probability`, `final_score`, `decision`, `reasons`, `features` (what the model was asked, JSON) |
 | `fraud_rules` | Admin-tunable rules | `code` UNIQUE, `kind` SCORING/LIMIT/THRESHOLD, `points`, `threshold`, `enabled` |
 | `beneficiaries` | Saved recipients | UNIQUE (`user_id`, `account_number`) |
 | `alerts` | In-app notifications | `severity`, `is_read`, optional `transaction_id` |
@@ -79,6 +79,7 @@ Later migrations:
 | `V13__alert_channels_are_real.sql` | Clears email and SMS labels from alerts that were never sent that way |
 | `V14__shedlock.sql` | `shedlock`: which server runs a timed job, and when a round last finished |
 | `V15__passkeys.sql` | `passkeys` (public keys only) and `passkey_ceremonies` (one-time challenges, 5 minutes) |
+| `V16__risk_features.sql` | `risk_assessments.features`, so that an analyst's decision can become a training example |
 
 ## Money
 

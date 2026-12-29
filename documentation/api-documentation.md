@@ -157,6 +157,7 @@ check fails (status FAILED); 400 validation; 404 not found or not yours.
 | GET | `/admin/reports/transactions?from&to` | CSV report |
 | GET | `/admin/network?accountNumber&depth&days` | Fraud network graph and findings |
 | GET | `/admin/ml`, `/admin/health`, `/admin/analysts` | ML monitoring, system health, analyst list |
+| GET | `/admin/ml/training-data` | Reviewed payments as CSV for `train.py --feedback`: model inputs and `is_fraud`, no personal data |
 | POST | `/admin/simulations/{scenario}` | NORMAL_SPENDING, LARGE_NEW_RECIPIENT, VELOCITY_BURST, ACCOUNT_TAKEOVER, ROUND_TRIPPING |
 
 ## Payment app (`/pay`)

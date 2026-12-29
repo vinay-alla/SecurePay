@@ -18,10 +18,11 @@ with an isotonic calibrator so its score can be read as a probability despite th
 
 Usage:  python training/train.py                       (auto)
         python training/train.py --source paysim --negative-sample 0.1
+        python training/train.py --feedback datasets/analyst_feedback.csv   (learn from analysts' decisions too)
 """
 import argparse
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -63,6 +64,7 @@ class Dataset:
     rows: int
     fraud_rate: float
     negative_sample: float
+    feedback: dict | None = None
 
 
 # ---------------------------------------------------------------- data
@@ -117,6 +119,29 @@ def paysim_dataset(df: pd.DataFrame, path: str, negative_sample: float, seed: in
         splits.append(Split(part[ALL_FEATURES], y, _weights(y, negative_sample)))
     return Dataset("paysim", path, *splits, split=f"time-based by step: <= {t1:.0f} / <= {t2:.0f} / later",
                    rows=rows, fraud_rate=fraud_rate, negative_sample=negative_sample)
+
+
+def add_feedback(ds: Dataset, path: Path, weight: float) -> Dataset:
+    """Adds payments that analysts answered for (downloaded from the ML monitoring page) to the training rows.
+
+    Validation and test stay as they are: analysts only see payments that already looked suspicious, so tuning or
+    measuring on their answers would misstate the false-positive rate. Each row counts `weight` times, because a few
+    real decisions would vanish among a hundred thousand generated ones.
+    """
+    df = pd.read_csv(path)
+    missing = [c for c in ALL_FEATURES + ["is_fraud"] if c not in df.columns]
+    if missing:
+        raise SystemExit(f"{path}: columns missing from the feedback: {', '.join(missing)}")
+    if df.empty:
+        raise SystemExit(f"{path}: no reviewed payments in it yet")
+    numbers = df[NUMERIC_FEATURES].apply(pd.to_numeric, errors="coerce")
+    if not np.isfinite(numbers).all(axis=None) or df[CATEGORICAL_FEATURES].isna().any(axis=None) or not df["is_fraud"].isin([0, 1]).all():
+        raise SystemExit(f"{path}: the feedback has an empty or invalid value")
+    df[NUMERIC_FEATURES] = numbers
+    y = df["is_fraud"].to_numpy(dtype=int)
+    train = Split(pd.concat([ds.train.X, df[ALL_FEATURES]], ignore_index=True), np.r_[ds.train.y, y],
+                  np.r_[ds.train.w, np.full(len(y), float(weight))])
+    return replace(ds, train=train, feedback={"rows": len(y), "fraud": int(y.sum()), "weight": weight})
 
 
 # ---------------------------------------------------------------- models
@@ -276,6 +301,8 @@ def train(ds: Dataset, models_dir: Path, target_fpr: float) -> dict:
     calibrator.fit(val_scores[name], ds.val.y, sample_weight=ds.val.w)
 
     explainable = name == "lightgbm"
+    if not explainable:
+        print("Note: only LightGBM explains its predictions; with this model payments show no model reasons.")
     groups = feature_groups(pipeline) if explainable else None
     importance = None
     if explainable:
@@ -294,7 +321,7 @@ def train(ds: Dataset, models_dir: Path, target_fpr: float) -> dict:
         "target_fpr": target_fpr,
         "selection": f"highest validation recall at <= {target_fpr:.0%} false-positive rate, ties by PR-AUC",
         "dataset": {"source": ds.source, "rows": ds.rows, "fraud_rate": round(ds.fraud_rate, 5), "split": ds.split,
-                    "negative_sample": ds.negative_sample},
+                    "negative_sample": ds.negative_sample, "analyst_feedback": ds.feedback},
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "test_rows": int(len(ds.test.y)),
         "baseline": baseline,
@@ -313,10 +340,15 @@ def main() -> None:
     parser.add_argument("--data", help="CSV path (defaults: datasets/paysim.csv or datasets/synthetic_transactions.csv)")
     parser.add_argument("--negative-sample", type=float, default=0.1,
                         help="PaySim only: fraction of legitimate rows kept (metrics are re-weighted)")
+    parser.add_argument("--feedback", type=Path, help="CSV of analysts' decisions, downloaded from the ML monitoring page")
+    parser.add_argument("--feedback-weight", type=float, default=20, help="how many ordinary rows one decision counts for")
     parser.add_argument("--target-fpr", type=float, default=0.01)
     parser.add_argument("--models-dir", default=str(ML_DIR / "models"))
     args = parser.parse_args()
     ds = load_dataset(args.source, args.data, args.negative_sample)
+    if args.feedback:
+        ds = add_feedback(ds, args.feedback, args.feedback_weight)
+        print(f"Learning from {ds.feedback['rows']} analyst decisions ({ds.feedback['fraud']} fraud) as well")
     train(ds, Path(args.models_dir), args.target_fpr)
 
 

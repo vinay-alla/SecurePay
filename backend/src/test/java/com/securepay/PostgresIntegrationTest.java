@@ -66,6 +66,7 @@ class PostgresIntegrationTest {
     @Autowired TransactionService transactions;
     @Autowired AdminService admin;
     @Autowired StatementService statements;
+    @Autowired com.securepay.service.TrainingDataService trainingData;
     @Autowired DemoResetService demoReset;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
@@ -133,6 +134,20 @@ class PostgresIntegrationTest {
         assertThat(statement.closingPaise()).isEqualTo(7500);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action = 'STATEMENT_DOWNLOADED' AND target = ?",
                 Integer.class, account.accountNumber())).isOne();
+    }
+
+    @Test
+    void analystDecisionsCanBeExportedForTraining() {
+        Long carol = register("Carol");
+        AccountDto from = accounts.listMine(carol).get(0);
+        AccountDto to = accounts.listMine(register("Dave")).get(0);
+        transactions.deposit(carol, key(), from.id(), new MoneyRequest(new BigDecimal("200000.00"), null));
+        var held = transactions.transfer(carol, "device-unknown", key(),
+                new TransferRequest(from.id(), to.accountNumber(), new BigDecimal("64000.00"), null, null));
+        transactions.review("analyst@test", held.transaction().id(), false, "Customer did not make it");
+
+        assertThat(trainingData.csv("analyst@test").lines()).filteredOn(l -> l.startsWith("64000.0,"))
+                .singleElement().asString().endsWith(",1");
     }
 
     @Test

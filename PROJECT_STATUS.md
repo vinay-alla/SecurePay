@@ -9,7 +9,7 @@ Security details are in [SECURITY.md](SECURITY.md); steps only the owner can do 
 |---|---|
 | Frontend | React 18, Vite 6, Tailwind CSS 4, React Router, Recharts; installable PWA; English, Telugu, Hindi |
 | Backend | Spring Boot 3.5 (Java 21): Spring Security, Spring Data JPA (Hibernate 6), Bean Validation, Flyway, springdoc OpenAPI, Micrometer |
-| Database | PostgreSQL 18 in Docker and on Render; an H2 file database for one-command local development. Migrations `V1`–`V15` |
+| Database | PostgreSQL 18 in Docker and on Render; an H2 file database for one-command local development. Migrations `V1`–`V16` |
 | Auth | BCrypt passwords. 15-minute JWT access token kept in memory. Rotating refresh token in an HttpOnly cookie. Passkeys (WebAuthn). TOTP 2FA. Payment PIN |
 | Payments | Internal double-entry ledger in paise. Razorpay **test mode** for card top-ups |
 | Fraud | 15 rule and behaviour signals plus a LightGBM model (FastAPI service, SHAP reasons) |
@@ -76,6 +76,7 @@ build one image at a time and leave out `prometheus` and `grafana`.
 | ML model | ⚠️ | Works with SHAP reasons, but trained on synthetic data unless you add the PaySim CSV (steps in OWNER_TODO.md) |
 | Review queue, approve or reject held payments | ✅ | |
 | Fraud cases, money-flow network graph, simulation lab, ML monitoring | ✅ | |
+| Learning from analysts | ⚠️ | Decisions on reviewed payments download as training data without personal data, and `train.py --feedback` learns from them. Retraining is started by hand. Only payments made since `V16` count |
 | Admin search and audit log | ✅ | Transactions: text, status and risk combined. Audit log shows IPs |
 | Notifications for every transaction | ✅ | Notification list plus live pop-ups |
 | Support tickets and assistant | ⚠️ | Tickets are real. The assistant follows rules; it is not an AI |
@@ -139,7 +140,7 @@ one-time codes; email stored in plain text; OpenAPI docs public on the demo; the
 
 1. **Operations:** the steps in [OWNER_TODO.md](OWNER_TODO.md), first of all moving off the free database before about
    17 January 2027. Send logs and alerts to an external service.
-2. **Fraud:** train on PaySim; retrain on analyst outcomes.
+2. **Fraud:** train on PaySim; retrain on analyst decisions on a schedule instead of by hand.
 3. **Performance:** split the hot system cash account.
 
 ### Future scope

@@ -47,6 +47,17 @@ public final class RiskModels {
                              RiskLevel level, Decision decision, List<RiskSignal> signals,
                              List<ModelReason> modelReasons, Map<String, Object> features) {
 
+        private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        /** The model's input as JSON, stored so that the payment can become a training example later. */
+        public String featuresJson() {
+            try {
+                return JSON.writeValueAsString(features);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException(e); // plain numbers and names always serialise
+            }
+        }
+
         public String reasonsText() {
             List<String> lines = new java.util.ArrayList<>(signals.isEmpty()
                     ? List.of("No risk indicators detected") : signals.stream().map(RiskSignal::asText).toList());

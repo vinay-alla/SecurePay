@@ -293,7 +293,7 @@ API explorer at http://localhost:8080/swagger-ui.html when running.
 
 ## Roadmap
 
-- Retrain on analyst case outcomes (feedback loop); SMS delivery for codes
+- Retrain on analyst decisions automatically (today: download them and run `train.py --feedback`); SMS delivery for codes
 - Hot merchant accounts: append-only credits with asynchronous balance aggregation (the next bottleneck)
 - Log shipping and alerting to an external service
 

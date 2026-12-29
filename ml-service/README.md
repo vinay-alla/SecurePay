@@ -46,6 +46,22 @@ needed) and save the CSV as `datasets/paysim.csv`; `train.py` picks it up automa
   features and the backend's rules cover them. PaySim fraud almost always empties the sender's balance,
   which makes it easier than real fraud; read high PaySim scores with that in mind.
 
+## Learning from analysts
+
+When an analyst approves or rejects a held payment, or resolves a dispute, that decision labels the payment. Download the
+decisions from **ML monitoring → Download decisions**, save the file as `datasets/analyst_feedback.csv` and run
+`python training/train.py --feedback datasets/analyst_feedback.csv`.
+
+- The rows join the **training split only**. Analysts see just the payments that already looked suspicious, so tuning the
+  threshold or measuring quality on them would misstate the false-positive rate.
+- Each decision counts as 20 ordinary rows (`--feedback-weight`); otherwise a handful would vanish among 120,000 others.
+- The file holds the model's inputs and the answer, nothing that identifies a person. If a payment was answered for more
+  than once, the latest answer counts. "Customer error" and "no action" are left out, because they are not a clear yes or no.
+- LightGBM and Random Forest are close, so a few new rows can change which one wins. Only LightGBM gives reasons for each
+  payment; training prints a note when another model is chosen.
+- Compare `models/metrics.json` with the previous run before serving the new model. On a public demo anybody can act as the
+  analyst, so do not train a model you care about on its decisions.
+
 ## How a model is chosen
 
 1. Every model is trained on the training split. LightGBM and the forests use class weighting, so the
