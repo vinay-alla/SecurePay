@@ -216,13 +216,14 @@ rate, connection pool).
 4. Check the live site end to end (health, web app, sign-in, ML reachable, a fraud scenario declined):
 
    ```powershell
-   $env:REQUIRE_ML=1; $env:SMOKE_WAIT_SECONDS=120; node scripts/smoke-test.mjs https://your-app.onrender.com
+   $env:REQUIRE_ML=1; $env:SMOKE_WAIT_SECONDS=300; node scripts/smoke-test.mjs https://your-app.onrender.com
    ```
 
 Public demo mode (`SECUREPAY_PUBLIC_DEMO=true`) adds a banner with click-to-fill demo logins, wipes and re-seeds
 all data daily at 03:00 IST (or at the next wake-up, if the app was asleep then), rate-limits every API call per IP, and protects the shared logins: nobody can change
 their password, PIN or 2-step settings or lock them out. Free services sleep after 15 idle minutes, so the first
-visit takes about a minute. The ML service sleeps too: until it wakes, payments are scored by rules and behaviour only.
+visit waits while the app starts; if an error page appears, reload after a minute. The image is built to start with little
+CPU (class archive and quick compiler, see `Dockerfile`). The ML service sleeps too: until it wakes, payments are scored by rules and behaviour only.
 
 ## Try the fraud protection
 

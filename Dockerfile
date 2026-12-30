@@ -18,16 +18,26 @@ COPY backend/pom.xml .
 RUN mvn -B -q -s .mvn/mirror.xml dependency:resolve dependency:resolve-plugins || mvn -B -q dependency:resolve dependency:resolve-plugins
 COPY backend/src ./src
 RUN mvn -B -q -s .mvn/mirror.xml package -DskipTests || mvn -B -q package -DskipTests
+# Libraries next to the jar instead of inside it: faster to load, and needed for the class archive below.
+RUN java -Djarmode=tools -jar target/securepay-backend-*.jar extract --destination /app/run && mv /app/run/securepay-backend-*.jar /app/run/app.jar
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 RUN useradd --system securepay
-COPY --from=backend /app/target/securepay-backend-*.jar app.jar
+COPY --from=backend /app/run ./
 COPY --from=frontend /ui/dist ./static
-USER securepay
 # Sized for a 512 MB instance: heap capped at 60% of the container, small thread stacks, serial GC.
+# TieredStopAtLevel=1 keeps the quick compiler only: on a fraction of a CPU the optimising one costs more than it gains.
 ENV SECUREPAY_STATIC_DIR=/app/static \
     SPRING_PROFILES_ACTIVE=postgres \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=160m"
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=160m -XX:TieredStopAtLevel=1"
+# The free plan stops the app when idle, so every first visit waits for a start. This run on a throwaway H2 database
+# stops before serving and saves the loaded classes; with both settings a start takes about a fifth of the CPU time.
+# It has to run here, with the same Java, options and paths as the real start. If the archive ever does not match, Java
+# ignores it and starts the slow way (CI checks that it is used).
+RUN SPRING_PROFILES_ACTIVE=dev SECUREPAY_DB_FILE=/tmp/warmup/db \
+    java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar > /tmp/warmup.log 2>&1 \
+    || (tail -50 /tmp/warmup.log; exit 1); test -s app.jsa && rm -rf /tmp/warmup*
+USER securepay
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:SharedArchiveFile=/app/app.jsa", "-jar", "app.jar"]

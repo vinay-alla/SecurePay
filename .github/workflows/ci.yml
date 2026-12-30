@@ -156,6 +156,14 @@ jobs:
         run: |
           docker build -t securepay-app .
           docker build -t securepay-ml ml-service
+      - name: The app starts from its class archive (quick wake-up on the free plan)
+        run: |
+          # Without a JWT secret the app refuses to start, but only after loading most of its classes.
+          docker run --rm -e JDK_JAVA_OPTIONS=-Xlog:class+load securepay-app > classes.log 2>&1 || true
+          shared=$(grep -c 'shared objects file' classes.log || true)
+          spring=$(grep 'org.springframework' classes.log | grep -c 'shared objects file (top)' || true)
+          echo "classes from the archives: $shared, of them Spring: $spring"
+          test "$spring" -gt 500
       - name: Start PostgreSQL, the ML service and the app (same settings as render.yaml)
         run: |
           docker network create sp

@@ -1,6 +1,6 @@
 # Project status
 
-What works, what does not, and what is left. Last updated 24 December 2026.
+What works, what does not, and what is left. Last updated 30 December 2026.
 Security details are in [SECURITY.md](SECURITY.md); steps only the owner can do are in [OWNER_TODO.md](OWNER_TODO.md).
 
 ## 1. Tech stack and running it locally
@@ -129,6 +129,7 @@ Found in the audit and **fixed**:
 | Two servers starting on an empty database crashed on duplicate demo data (found by a new test) | They take turns |
 | The admin customer list ran one query per customer | One query for all accounts |
 | `DATABASE_URL` from some hosts failed (`channel_binding`, `+` in passwords, `Asia/Calcutta`) | Translated in `DatabaseUrlConfig` |
+| Waking the sleeping free-plan site took over four minutes, long enough for Render to answer 502 | The hosting image starts from a class archive with the quick compiler: 33 → 6 seconds of CPU time per start (measured on a PC, H2) |
 
 **Still open** (low risk, documented in SECURITY.md): registration shows whether an email is taken; demo mode shows
 one-time codes; email stored in plain text; OpenAPI docs public on the demo; the balance list does not ask for the PIN.
