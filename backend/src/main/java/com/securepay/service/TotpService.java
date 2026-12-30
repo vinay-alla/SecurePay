@@ -4,7 +4,6 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.EntityManager;
 import com.securepay.security.FieldCipher;
-import com.securepay.config.SecurePayProperties;
 import com.securepay.exception.ApiException;
 import com.securepay.model.Alert;
 import com.securepay.model.User;
@@ -69,7 +68,7 @@ public class TotpService {
     private final com.securepay.config.DemoAccounts demoAccounts;
 
     public TotpService(UserRepository users, PasswordEncoder passwords, AlertService alerts, AuditService audit,
-                       Clock clock, SecureRandom random, SecurePayProperties props,
+                       Clock clock, SecureRandom random,
                        com.securepay.config.DemoAccounts demoAccounts, FieldCipher cipher, PasswordGuard guard) {
         this.cipher = cipher;
         this.guard = guard;
@@ -80,7 +79,6 @@ public class TotpService {
         this.audit = audit;
         this.clock = clock;
         this.random = random;
-
     }
 
     @Transactional(readOnly = true)

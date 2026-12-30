@@ -204,7 +204,7 @@ public class PasskeyService {
             audit.log("anonymous", "PASSKEY_LOGIN_FAILED", null, null);
             throw refused();
         }
-        Passkey key = passkeys.findByCredentialId(result.getCredentialId().getBase64Url()).orElseThrow(PasskeyService::refused);
+        Passkey key = passkeys.findByCredentialId(result.getCredential().getCredentialId().getBase64Url()).orElseThrow(PasskeyService::refused);
         User user = users.findById(key.getUserId()).orElseThrow(PasskeyService::refused);
         key.used(result.getSignatureCount(), clock.instant());
         return auth.passkeyLogin(user, client);
